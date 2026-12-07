@@ -19,9 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-Scope: this licence covers the software of this repository — `bin/`, `src/`,
-`tests/`, `fixtures/`, `scripts/`, `schema/` and the code in `patches/` that is
-original to this project. The written studies in `research/` and the guides in
-`guides/` are licensed separately under CC BY 4.0 (see `LICENSE-docs`).
-Third-party components keep their own licences (see `THIRD_PARTY_NOTICES.md`).

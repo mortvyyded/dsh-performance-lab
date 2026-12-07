@@ -191,4 +191,8 @@ README. Nothing in this repository is licensed on behalf of a third party.
 The licence split is the recommended arrangement. It is applied here and stays
 subject to the owner's final confirmation before the first public release.
 
+`LICENSE` is deliberately kept to the plain MIT text so that GitHub and licence
+scanners recognise it; the table above, not a trailing paragraph in that file, is
+what defines the boundary between the two licences.
+
 Русская версия: [README.ru.md](README.ru.md).
