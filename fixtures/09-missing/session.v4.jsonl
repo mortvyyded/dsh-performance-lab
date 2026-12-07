@@ -1,0 +1,6 @@
+{"type":"session","time":1767225600000,"data":{"delegationDepth":0}}
+{"type":"turn/start","time":1767225600000}
+{"type":"step/start","time":1767225600000,"data":{"turn":1,"step":1}}
+{"type":"assistant/message","time":1767225600700,"data":{"turn":1,"step":1,"message":{"content":[{"type":"text","text":"yyyyyyyyyy"}],"source":{"provider":"example-provider","model":"example-model"}},"stream":[{"time":1767225600100,"type":"chunk","chunk":{"type":"block-start","index":0,"blockType":"text"}},{"time":1767225600600,"type":"chunk","chunk":{"type":"block-end","index":0}}]}}
+{"type":"tool/call","time":1767225600800,"data":{"callId":"m1","name":"read"}}
+{"type":"job/registered","time":1767225600900,"data":{"jobId":"never-settles","kind":"shell"}}

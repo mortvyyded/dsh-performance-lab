@@ -1,0 +1,12 @@
+{"type":"session","time":1767225600000,"data":{"delegationDepth":0}}
+{"type":"request/header","time":1767225600000,"data":{"header":{"config":{"provider":"example-provider","model":"example-model","reasoningEffort":"high"},"tools":[{"name":"read","description":"xxxxxxxxxxxxxxxxxxxx","inputSchema":{"type":"object","properties":{"value":{"type":"string"}},"required":["value"]}},{"name":"write","description":"xxxxxxxxxxxxxxxxxxxx","inputSchema":{"type":"object","properties":{"value":{"type":"string"}},"required":["value"]}},{"name":"pwsh","description":"xxxxxxxxxxxxxxxxxxxx","inputSchema":{"type":"object","properties":{"value":{"type":"string"}},"required":["value"]}}],"delegationDepth":0}}}
+{"type":"turn/start","time":1767225600000}
+{"type":"step/start","time":1767225600000,"data":{"turn":1,"step":1}}
+{"type":"assistant/message","time":1767225600500,"data":{"turn":1,"step":1,"usage":{"inputTokens":10,"cacheReadTokens":90,"outputTokens":5},"message":{"content":[{"type":"reasoning","text":"yyyyyyyyyyyyyyyyyyyy"}],"source":{"provider":"example-provider","model":"example-model"}},"stream":[{"time":1767225600100,"type":"chunk","chunk":{"type":"block-start","index":0,"blockType":"reasoning"}},{"time":1767225600400,"type":"chunk","chunk":{"type":"block-end","index":0}}]}}
+{"type":"tool/call","time":1767225600600,"data":{"callId":"p1","name":"read"}}
+{"type":"tool/call","time":1767225600900,"data":{"callId":"p2","name":"write"}}
+{"type":"job/registered","time":1767225600700,"data":{"jobId":"j1","kind":"shell"}}
+{"type":"tool/result","time":1767225601300,"data":{"toolCallId":"p2","content":[{"type":"text","text":"ok"}]}}
+{"type":"tool/result","time":1767225601600,"data":{"toolCallId":"p1","content":[{"type":"text","text":"ok"}]}}
+{"type":"job/settled","time":1767225601700,"data":{"jobId":"j1"}}
+{"type":"turn/end","time":1767225601800}

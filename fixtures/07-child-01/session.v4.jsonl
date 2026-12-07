@@ -1,0 +1,7 @@
+{"type":"session","time":1767225600000,"data":{"delegationDepth":1}}
+{"type":"subagent/descriptor","time":1767225600000,"data":{"mode":"subagent","label":"example","provider":"native","agentProvider":"example-provider","agentModel":"example-model","agentReasoningEffort":"high"}}
+{"type":"request/header","time":1767225600000,"data":{"header":{"config":{"provider":"example-provider","model":"example-model","reasoningEffort":"high"},"tools":[{"name":"read","description":"xxxxxxxxxxxxxxxxxxxx","inputSchema":{"type":"object","properties":{"value":{"type":"string"}},"required":["value"]}},{"name":"write","description":"xxxxxxxxxxxxxxxxxxxx","inputSchema":{"type":"object","properties":{"value":{"type":"string"}},"required":["value"]}},{"name":"pwsh","description":"xxxxxxxxxxxxxxxxxxxx","inputSchema":{"type":"object","properties":{"value":{"type":"string"}},"required":["value"]}}],"delegationDepth":1}}}
+{"type":"turn/start","time":1767225600000}
+{"type":"step/start","time":1767225600000,"data":{"turn":1,"step":1}}
+{"type":"assistant/message","time":1767225600800,"data":{"turn":1,"step":1,"usage":{"inputTokens":2,"cacheReadTokens":8,"outputTokens":3},"message":{"content":[{"type":"text","text":"yyyyyyyyyy"}],"source":{"provider":"example-provider","model":"example-model"}},"stream":[{"time":1767225600100,"type":"chunk","chunk":{"type":"block-start","index":0,"blockType":"text"}},{"time":1767225600700,"type":"chunk","chunk":{"type":"block-end","index":0}}]}}
+{"type":"turn/end","time":1767225600900}

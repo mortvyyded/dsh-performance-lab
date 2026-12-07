@@ -18,3 +18,7 @@ sessions/
 .env.*
 *.pem
 *.key
+
+# ...but the synthetic fixtures are logs of the same shape and they must ship.
+!fixtures/**/session.v*.jsonl
+!fixtures/**/session.v*.jsonl.zstd
