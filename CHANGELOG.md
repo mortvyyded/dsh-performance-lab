@@ -3,6 +3,19 @@
 All notable changes to this project. The metric contract has its own version
 (`schemaVersion`); changing a definition is a contract bump and must be called out here.
 
+## [0.1.1] — 2026-12-08
+
+Fixes one packaging defect found while verifying the public release from an
+anonymous clone. Nothing else changed.
+
+### Fixed
+
+- The entry point compares real paths instead of the raw `argv[1]`. Installed through
+  a link — `npm install <folder>`, a git dependency, a junction — the CLI exited 0 and
+  printed nothing, because `import.meta.url` names the real path and `argv[1]` names the
+  link. Documented checkout usage was unaffected; `npm install` from a path was not.
+  Covered by a test that runs the CLI through a junction.
+
 ## [0.1.0] — 2026-12-08
 
 First public release of the tool, its fixture suite and the research it came from.

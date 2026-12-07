@@ -17,7 +17,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { analyseSession, aggregate, setMaxSpanMs, findSessionFiles, defaultSessionsDir } from "../src/measure.mjs";
 import { loadSession, listSessionDirs, resolveSessionDir, assertNodeVersion } from "../src/lib/logread.mjs";
 import { contractTable } from "../src/lib/contract.mjs";
@@ -626,7 +626,26 @@ function studioMd(session) {
   ].join("\n");
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+const isEntryPoint = (() => {
+  if (!process.argv[1]) return false;
+  const self = () => {
+    try {
+      return pathToFileURL(fs.realpathSync(fileURLToPath(import.meta.url))).href;
+    } catch {
+      return import.meta.url;
+    }
+  };
+  const invoked = () => {
+    try {
+      return pathToFileURL(fs.realpathSync(path.resolve(process.argv[1]))).href;
+    } catch {
+      return pathToFileURL(path.resolve(process.argv[1])).href;
+    }
+  };
+  return self() === invoked();
+})();
+
+if (isEntryPoint) {
   try {
     process.exitCode = main(process.argv.slice(2));
   } catch (error) {

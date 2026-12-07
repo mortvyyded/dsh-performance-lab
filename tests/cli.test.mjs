@@ -118,6 +118,23 @@ test("node below the minimum is refused with an explanation", async () => {
   assert.throws(() => assertNodeVersion("20.11.0"), /22\.15/);
 });
 
+test("the entry point still runs when the package is reached through a link", () => {
+  // `npm install <folder>` and git dependencies put a link in node_modules, so
+  // argv[1] is the link path while import.meta.url is the real one. Comparing the
+  // raw paths made the CLI exit 0 and print nothing; it must compare real paths.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-meter-link-"));
+  const link = path.join(dir, "dsh-meter");
+  fs.symlinkSync(ROOT, link, process.platform === "win32" ? "junction" : "dir");
+  const res = spawnSync(process.execPath, [path.join(link, "bin", "dsh-meter.mjs"), "contract"], {
+    cwd: dir,
+    encoding: "utf8",
+  });
+  assert.equal(res.status, 0, res.stderr);
+  assert.match(res.stdout, /\| metric \| unit \| source \|/, "the contract table must be printed through the link");
+  assert.ok(res.stdout.split("\n").length > 50);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test("the CLI refuses an old runtime before it reads anything", () => {
   // Pretend to be an old Node: the guard runs first, so the error is a sentence
   // about the version and nothing has been written yet.

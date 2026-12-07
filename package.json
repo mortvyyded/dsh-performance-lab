@@ -1,6 +1,6 @@
 {
   "name": "dsh-meter",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Measure what a DeepSeek Harness session actually costs: clocks, tokens, tool surface, PTC containers, compactions.",
   "license": "MIT",
   "type": "module",
