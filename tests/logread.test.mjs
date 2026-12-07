@@ -71,3 +71,15 @@ test("resolveSessionDir finds a directory by name prefix, newest wins", () => {
   assert.equal(path.basename(found), "abc222-bbbb");
   assert.throws(() => resolveSessionDir("nope", root), /no session directory/);
 });
+
+test("a path that does not exist is reported as that path, not as a missing root", () => {
+  // Regression: the CLI used to fall back to ~/.dsh/sessions and report a missing
+  // root there, pointing the reader away from the path they actually typed.
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-meter-root2-"));
+  const missing = path.join(root, "does-not-exist");
+  assert.throws(() => resolveSessionDir(missing, root), /no session directory at /);
+  assert.throws(() => resolveSessionDir(missing, root), (err) => !/sessions root/.test(err.message));
+  assert.throws(() => resolveSessionDir("./relative-nowhere", root), /no session directory at /);
+  // A bare name without a separator still searches the root by prefix.
+  assert.throws(() => resolveSessionDir("zzz-not-there", root), /no session directory starts with/);
+});

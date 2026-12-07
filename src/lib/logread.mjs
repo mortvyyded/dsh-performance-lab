@@ -100,7 +100,15 @@ export function readLines(file) {
  */
 export function resolveSessionDir(spec, root = defaultSessionsDir()) {
   if (!spec) throw new Error("a session directory or its name prefix is required");
-  if (fs.existsSync(spec) && fs.statSync(spec).isDirectory()) return path.resolve(spec);
+  // A spec that looks like a path is taken at its word: reporting "no sessions
+  // root at ~/.dsh/sessions" for a typo in a path sends the reader to the wrong
+  // place, and the default root may not even be what the caller intended.
+  const looksLikePath = path.isAbsolute(spec) || /[\\/]/.test(spec);
+  if (fs.existsSync(spec)) {
+    if (!fs.statSync(spec).isDirectory()) throw new Error("not a session directory: " + spec);
+    return path.resolve(spec);
+  }
+  if (looksLikePath) throw new Error("no session directory at " + spec);
   if (!fs.existsSync(root)) throw new Error("no sessions root at " + root);
   let best = null;
   const walk = (dir, depth) => {
@@ -125,7 +133,7 @@ export function resolveSessionDir(spec, root = defaultSessionsDir()) {
  * repeats dropped and every problem recorded.
  */
 export function loadSession(spec, options = {}) {
-  const dir = path.isAbsolute(spec) || fs.existsSync(spec) ? resolveSessionDir(spec, options.root) : resolveSessionDir(spec, options.root);
+  const dir = resolveSessionDir(spec, options.root);
   const files = findSessionFiles(dir);
   if (files.length === 0) throw new Error("no session.v*.jsonl[.zstd] in " + dir);
   const warnings = [];

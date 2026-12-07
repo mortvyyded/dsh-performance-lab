@@ -39,11 +39,11 @@ First public release of the tool, its fixture suite and the research it came fro
 
 ## Verification before the first release (not yet published)
 
-- 65 automated checks pass on Node 22.15 and 24.x: unit and fixture tests, the selftest,
+- 66 automated checks pass on Node 22.15 and 24.x: unit and fixture tests, the selftest,
   schema validation, rendered-output payloads, compaction-budget parsing and the CLI.
 - All eight subcommands, `--json`, `--md` and a foreign working directory were exercised on
   the synthetic fixtures.
-- `npm pack` produces 19 files (45.5 kB packed); the tarball installs into an empty directory
+- `npm pack` produces 19 files (48.1 kB packed); the tarball installs into an empty directory
   and the installed CLI runs on the fixtures.
 - The standalone meter and the internal one produce identical timing and token metrics on
   six historical sessions; the four remaining differences are presentation only and are
@@ -61,6 +61,10 @@ First public release of the tool, its fixture suite and the research it came fro
 
 ### Corrected after the audit
 
+- `dsh-meter session <path>` reports `no session directory at <path>` when the path does not
+  exist. It used to discard the argument and complain about a missing `~/.dsh/sessions`,
+  sending the reader to a directory they never asked about. Found by CI on a machine where
+  that default root does not exist; covered by a regression test.
 - `research/03`: the Native arm's median for task B is 9.0 (runs 10 and 8), not the 8.0 an
   earlier internal summary printed. Both the original "half a point worse" and the later
   "8.0" were wrong; the honest statement is 1.5 rubric points apart at n = 2.
