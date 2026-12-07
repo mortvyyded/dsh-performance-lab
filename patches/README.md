@@ -7,10 +7,10 @@ inside it is not ours to redistribute.
 
 | # | patch | files | why we keep it | upstream |
 |---|---|---|---|---|
-| 01 | [keyboard chords and `verifyValue`](0.6.7/01-keyboard-and-verifyvalue/) | `scripts/windows-uia.ps1`, `mcp/server.mjs` | `Ctrl+A/C/V/Z` failed under a non-Latin keyboard layout; `type_text` reported `sent` when the field was empty | two reproducible bugs — a good PR |
-| 02 | [explicit OmniParser mode](0.6.7/02-omniparser-explicit-mode/) | `mcp/server.mjs`, `mcp/settings-schema.mjs`, new `mcp/visual-fallback.mjs` | the fallback loaded local vision models on every miss (20–55 s cold, 3.4–3.7 GB VRAM) even when the caller did not ask for vision | a feature request, not a bug |
-| 03 | [strict Visual Stale](0.6.7/03-visual-stale-area-digest/) | `mcp/visual-controls.mjs`, `scripts/windows-uia.ps1` | any pixel change anywhere invalidated cached element ids, even outside `visualRegion` | a good PR with a clear reproduction |
-| 04 | [MCP tool on-demand](0.6.7/04-mcp-tool-on-demand/) | `mcp/dsh-plugin.mjs` | the plugin never passed `toolLoading` through, so all 14 desktop tools sat in every prompt (16 030 chars) | a good PR: the host already supports the option |
+| 01 | [keyboard chords and `verifyValue`](dsh-computer-use-win/0.6.7/01-keyboard-and-verifyvalue/) | `scripts/windows-uia.ps1`, `mcp/server.mjs` | `Ctrl+A/C/V/Z` failed under a non-Latin keyboard layout; `type_text` reported `sent` when the field was empty | two reproducible bugs — a good PR |
+| 02 | [explicit OmniParser mode](dsh-computer-use-win/0.6.7/02-omniparser-explicit-mode/) | `mcp/server.mjs`, `mcp/settings-schema.mjs`, new `mcp/visual-fallback.mjs` | the fallback loaded local vision models on every miss (20–55 s cold, 3.4–3.7 GB VRAM) even when the caller did not ask for vision | a feature request, not a bug |
+| 03 | [strict Visual Stale](dsh-computer-use-win/0.6.7/03-visual-stale-area-digest/) | `mcp/visual-controls.mjs`, `scripts/windows-uia.ps1` | any pixel change anywhere invalidated cached element ids, even outside `visualRegion` | a good PR with a clear reproduction |
+| 04 | [MCP tool on-demand](dsh-computer-use-win/0.6.7/04-mcp-tool-on-demand/) | `mcp/dsh-plugin.mjs` | the plugin never passed `toolLoading` through, so all 14 desktop tools sat in every prompt (16 030 chars) | a good PR: the host already supports the option |
 
 ## Ground rules
 
