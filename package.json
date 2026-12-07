@@ -1,0 +1,50 @@
+{
+  "name": "dsh-meter",
+  "version": "0.1.0",
+  "description": "Measure what a DeepSeek Harness session actually costs: clocks, tokens, tool surface, PTC containers, compactions.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "dsh-meter": "bin/dsh-meter.mjs"
+  },
+  "main": "src/measure.mjs",
+  "exports": {
+    ".": "./src/measure.mjs",
+    "./lib/*": "./src/lib/*"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "schema/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.15.0"
+  },
+  "scripts": {
+    "test": "node --test tests/ && node tests/selftest.mjs",
+    "test:unit": "node --test tests/",
+    "selftest": "node tests/selftest.mjs",
+    "fixtures": "node scripts/generate-fixtures.mjs",
+    "fixtures:check": "node scripts/generate-fixtures.mjs --check",
+    "check:export": "node scripts/check-export.mjs"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "observability",
+    "benchmark",
+    "session-log",
+    "measures"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dsh-performance-lab/dsh-performance-lab.git"
+  },
+  "bugs": {
+    "url": "https://github.com/dsh-performance-lab/dsh-performance-lab/issues"
+  },
+  "devDependencies": {},
+  "dependencies": {}
+}

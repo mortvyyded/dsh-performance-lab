@@ -1,0 +1,45 @@
+diff --git a/scripts/windows-uia.ps1 b/scripts/windows-uia.ps1
+index 6c7f270..43d7b45 100644
+--- a/scripts/windows-uia.ps1
++++ b/scripts/windows-uia.ps1
+@@ -3757,7 +3757,39 @@ function Confirm-VisualPoint {
+   try { $digest = [BitConverter]::ToString($sha.ComputeHash($shot.pngBytes)).Replace('-','').ToLowerInvariant() }
+   finally { $sha.Dispose() }
+   $now = Get-ExtendedFrameBounds $target.nativeWindowHandle
+-  if ($digest -cne $guard.digest -or $null -eq $now -or $now.x -ne $shot.bounds.x -or $now.y -ne $shot.bounds.y -or
++  # A repainting window (a 3D viewport, a video) never matches a whole-window digest, so
++  # the caller may send the hash of the observed area instead. Its own pixels decide;
++  # window identity, capture method, occlusion, bounds, position and expiry still apply.
++  $same = $digest -ceq $guard.digest
++  $areaDigest = Get-Prop $guard 'areaDigest' $null
++  $area = Get-Prop $guard 'area' $null
++  if (-not $same -and $areaDigest -and $area) {
++    try {
++      $ms = New-Object System.IO.MemoryStream(,$shot.pngBytes)
++      $src = [System.Drawing.Bitmap]::FromStream($ms)
++      try {
++        if ($src.Width -ne [int](Get-Prop $guard 'areaWidth' 0)) { throw 'scale' }
++        $crop = New-Object System.Drawing.Rectangle ([int]$area[0]),([int]$area[1]),([int]$area[2]),([int]$area[3])
++        $part = $src.Clone($crop, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
++        try {
++          $data = $part.LockBits((New-Object System.Drawing.Rectangle 0,0,$part.Width,$part.Height), [System.Drawing.Imaging.ImageLockMode]::ReadOnly, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
++          try {
++            $len = [Math]::Abs($data.Stride) * $data.Height
++            $buf = New-Object byte[] $len
++            [System.Runtime.InteropServices.Marshal]::Copy($data.Scan0, $buf, 0, $len)
++          } finally { $part.UnlockBits($data) }
++        } finally { $part.Dispose() }
++        $sha2 = [Security.Cryptography.SHA256]::Create()
++        try { $areaHash = [BitConverter]::ToString($sha2.ComputeHash($buf)).Replace('-','').ToLowerInvariant() }
++        finally { $sha2.Dispose() }
++        $same = $areaHash -ceq $areaDigest
++      } finally { $src.Dispose(); $ms.Dispose() }
++    } catch { $same = $false }
++  }
++  $gbox = Get-Prop $guard 'box' $null
++  if ($null -ne $gbox -and ($guard.dx -lt [int]$gbox[0] -or $guard.dx -ge [int]$gbox[0]+[int]$gbox[2] -or
++      $guard.dy -lt [int]$gbox[1] -or $guard.dy -ge [int]$gbox[1]+[int]$gbox[3])) { throw $stale }
++  if (-not $same -or $null -eq $now -or $now.x -ne $shot.bounds.x -or $now.y -ne $shot.bounds.y -or
+       $now.width -ne $guard.width -or $now.height -ne $guard.height -or
+       [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() -gt [long]$guard.expires) { throw $stale }
+   $Point.x = [int]($now.x + $guard.dx)

@@ -1,0 +1,22 @@
+diff --git a/mcp/dsh-plugin.mjs b/mcp/dsh-plugin.mjs
+index ee22b61..c8a61d7 100644
+--- a/mcp/dsh-plugin.mjs
++++ b/mcp/dsh-plugin.mjs
+@@ -183,7 +183,16 @@ export function bridgeConfig(config = {}, runtime = {}) {
+           ...(runtime.browserExtension.stateFile ? { WCU_BROWSER_EXTENSION_STATE_FILE: runtime.browserExtension.stateFile } : {}),
+           ...(runtime.browserExtension.seenFile ? { WCU_BROWSER_EXTENSION_SEEN_FILE: runtime.browserExtension.seenFile } : {}) } : {}) },
+     toolCallTimeoutMs: config.toolCallTimeoutMs ?? 90000,
+-    failOnStartupError: config.failOnStartupError ?? false
++    failOnStartupError: config.failOnStartupError ?? false,
++    // Local patch (tools/dsh-wcu-ondemand): forward the in-box MCP client's
++    // on-demand loading keys. Both are optional and absent by default, which
++    // keeps the eager (load everything at startup) behaviour unchanged.
++    ...(config.toolLoading === 'on-demand' || config.toolLoading === 'eager'
++      ? { toolLoading: config.toolLoading }
++      : {}),
++    ...(Number.isFinite(config.catalogDescriptionMaxLength)
++      ? { catalogDescriptionMaxLength: config.catalogDescriptionMaxLength }
++      : {})
+   };
+ }
+ export async function apply(ctx, config) {

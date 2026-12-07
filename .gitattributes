@@ -1,0 +1,9 @@
+# Keep the tree identical across platforms: LF in the repository for everything
+# text, CRLF only where a Windows tool insists on it.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.psm1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.png binary
+*.zstd binary

@@ -1,0 +1,53 @@
+diff --git a/mcp/server.mjs b/mcp/server.mjs
+index b2a9be7..c23b2e3 100644
+--- a/mcp/server.mjs
++++ b/mcp/server.mjs
+@@ -2246,8 +2246,19 @@ async function backendText(action, args, timeoutMs, request, desk) {
+     // window this turn, reach whatever window is in front (issue #82).
+     const guessed = result.deliveredTo?.via === "front window";
+     result.verification = guessed || result.moved === false || result.posted === false || result.activated === false ? "unconfirmed" : result.verification ?? "sent";
++    if (action === "type_text" && !guessed && result.ok === true && typeof result.verifyValue === "string" && typeof args?.text === "string") {
++      // The backend reads the field back after typing. Trust that reading only
++      // when it shows the text the caller asked for: a truncated echo, a length
++      // limit or a provider that mangles text must not come back as success.
++      const echo = result.verifyValue.endsWith("...") ? null : result.verifyValue;
++      if (echo !== null) {
++        if (echo.includes(args.text)) { result.verified = true; result.verification = "observed"; }
++        else { result.verified = false; result.verification = "mismatch"; result.mismatch = { expectedLength: args.text.length, actualLength: echo.length }; }
++      }
++    }
+     result.verificationNote = guessed ? "No window target was given and DSH had not worked in a window this turn, so this went to the window in front (deliveredTo). If another window was meant, pass its nativeWindowHandle and check that window."
+       : result.verification === "observed" ? result.note ?? "The focused edit contained the expected text after input."
++      : result.verification === "mismatch" ? "The focused edit does not contain the requested text. The field may limit its length, reject part of it or show it differently; read it before typing again."
+       : result.verification === "sent" ? "The action was dispatched. Use wait_for or a fresh observation to verify the expected effect."
+       : result.note ?? "Windows did not confirm dispatch. Inspect the warning and observe the target before retrying.";
+   }
+diff --git a/scripts/windows-uia.ps1 b/scripts/windows-uia.ps1
+index 43d7b45..2259302 100644
+--- a/scripts/windows-uia.ps1
++++ b/scripts/windows-uia.ps1
+@@ -1,4 +1,4 @@
+-﻿param(
++param(
+   [Parameter(Mandatory = $false)]
+   [string]$Action,
+   [switch]$Persistent,
+@@ -231,7 +231,17 @@ public static class WindowsComputerUseNative {
+         default:
+           int number;
+           if(key.Length>1&&key[0]=='f'&&int.TryParse(key.Substring(1),out number)&&number>=1&&number<=24)main=0x6F+number;
+-          else if(key.Length==1){int mapped=VkKeyScanW(key[0]);if(mapped==-1)throw new ArgumentException("Key cannot be mapped in the active keyboard layout.");main=mapped&255;modifiers|=(mapped>>8)&7;}
++          else if(key.Length==1){
++            // A letter or a digit is the same physical key on every Latin layout,
++            // so map it to its fixed virtual-key code. VkKeyScanW answers -1 for
++            // "a" under a Cyrillic (or other non-Latin) input language, which
++            // made Ctrl+A/C/V/Z fail. Character input is unaffected: text goes
++            // through KEYEVENTF_UNICODE, not through this chord builder.
++            char letter=key[0];
++            if(letter>='a'&&letter<='z')main=0x41+(letter-'a');
++            else if(letter>='0'&&letter<='9')main=0x30+(letter-'0');
++            else{int mapped=VkKeyScanW(letter);if(mapped==-1)throw new ArgumentException("Key cannot be mapped in the active keyboard layout.");main=mapped&255;modifiers|=(mapped>>8)&7;}
++          }
+           else throw new ArgumentException("Unsupported key: "+key);
+           break;
+       }

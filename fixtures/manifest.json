@@ -1,0 +1,242 @@
+{
+  "generatedBy": "scripts/generate-fixtures.mjs",
+  "format": "session.v4.jsonl",
+  "baseTime": "2026-01-01T00:00:00.000Z",
+  "scenarios": [
+    {
+      "dir": "01-basic",
+      "purpose": "ordinary session, two steps, two tool calls",
+      "coversRequirement": [
+        1
+      ],
+      "file": "session.v4.jsonl",
+      "compressed": false,
+      "expect": {
+        "grossMs": 6000,
+        "coveredMs": 4500,
+        "activeMs": 4500,
+        "waitOnlyMs": 0,
+        "unattributedMs": 1500,
+        "modelMsSum": 2900,
+        "toolSumMs": 1600,
+        "outputTokens": 80,
+        "startingContextTokens": 10000,
+        "surfaceTools": 3,
+        "ttftMedian": 50,
+        "catalogs": 1,
+        "agentsMdBlocks": 1,
+        "reasoningChars": 200,
+        "answerChars": 70
+      }
+    },
+    {
+      "dir": "02-parallel",
+      "purpose": "parallel tool calls and a background job",
+      "coversRequirement": [
+        2
+      ],
+      "file": "session.v4.jsonl",
+      "compressed": false,
+      "expect": {
+        "grossMs": 1800,
+        "coveredMs": 1500,
+        "toolSumMs": 1400,
+        "jobRowMs": 1000,
+        "duplicationMs": 400,
+        "duplicates": 0
+      }
+    },
+    {
+      "dir": "03-ptc",
+      "purpose": "PTC container with three leaves, one nested",
+      "coversRequirement": [
+        3
+      ],
+      "file": "session.v4.jsonl",
+      "compressed": false,
+      "expect": {
+        "executor": "ptc",
+        "ptcRunCodeCalls": 1,
+        "ptcNestedCalls": 3,
+        "ptcLeafCalls": 2,
+        "ptcLeafSumMs": 1300,
+        "ptcLeafUnionMs": 1000,
+        "ptcMaxDepth": 1,
+        "ptcContainerMs": 2000,
+        "grossMs": 2400,
+        "coveredMs": 2300
+      }
+    },
+    {
+      "dir": "04-cua",
+      "purpose": "desktop calls outside a PTC container",
+      "coversRequirement": [
+        4
+      ],
+      "file": "session.v4.jsonl",
+      "compressed": false,
+      "expect": {
+        "executor": "native",
+        "toolSumMs": 300,
+        "grossMs": 600,
+        "coveredMs": 500
+      }
+    },
+    {
+      "dir": "05-studio-gaps",
+      "purpose": "Studio calls with model steps between them",
+      "coversRequirement": [
+        5
+      ],
+      "file": "session.v4.jsonl",
+      "compressed": false,
+      "expect": {
+        "studioE2eMs": 8800,
+        "studioCalls": 3,
+        "studioToolSumMs": 2000,
+        "gapBetweenCallsMs": 6800,
+        "gapCount": 2,
+        "reasoningMsBetweenCalls": 1600,
+        "modelMsBetweenCalls": 400,
+        "unattributedMsBetweenCalls": 4800,
+        "coveredMs": 5000,
+        "grossMs": 20000
+      }
+    },
+    {
+      "dir": "06-compaction",
+      "purpose": "automatic and manual compaction with their own usage",
+      "coversRequirement": [
+        6
+      ],
+      "file": "session.v4.jsonl",
+      "compressed": false,
+      "expect": {
+        "compactionCount": 2,
+        "compactionAutomatic": 1,
+        "compactionManual": 1,
+        "compactionUsageInput": 110,
+        "compactionShadowedTokens": 1050,
+        "compactionDurationMs": 9500,
+        "grossMs": 1500,
+        "coveredMs": 1000
+      }
+    },
+    {
+      "dir": "07-parent",
+      "purpose": "parent session linking to a delegated child",
+      "coversRequirement": [
+        7
+      ],
+      "file": "session.v4.jsonl",
+      "compressed": false,
+      "expect": {
+        "childIds": [
+          "07-child-01"
+        ],
+        "role": "parent",
+        "grossMs": 1200,
+        "coveredMs": 1000
+      }
+    },
+    {
+      "dir": "07-child-01",
+      "purpose": "delegated child session",
+      "coversRequirement": [
+        7
+      ],
+      "file": "session.v4.jsonl",
+      "compressed": false,
+      "expect": {
+        "role": "delegated",
+        "depth": 1,
+        "subagentLabel": "example",
+        "grossMs": 900,
+        "coveredMs": 800
+      }
+    },
+    {
+      "dir": "08-dirt",
+      "purpose": "duplicated event and an unparseable line",
+      "coversRequirement": [
+        8
+      ],
+      "file": "session.v4.jsonl",
+      "compressed": false,
+      "expect": {
+        "duplicates": 1,
+        "badLines": 1,
+        "grossMs": 1000,
+        "coveredMs": 900,
+        "toolSumMs": 400
+      }
+    },
+    {
+      "dir": "09-missing",
+      "purpose": "no header, no usage, no turn end",
+      "coversRequirement": [
+        9
+      ],
+      "file": "session.v4.jsonl",
+      "compressed": false,
+      "expect": {
+        "modelKey": "unavailable",
+        "startingContextTokens": null,
+        "surfaceTools": 0,
+        "grossMs": 900,
+        "coveredMs": 700,
+        "toolSumMs": 0
+      }
+    },
+    {
+      "dir": "10-max-span",
+      "purpose": "a span longer than max-span is excluded and counted",
+      "coversRequirement": [
+        10
+      ],
+      "file": "session.v4.jsonl",
+      "compressed": false,
+      "expect": {
+        "excludedToolPairs": 1,
+        "excludedSpanKind": "tool:pwsh",
+        "excludedSpanMs": 700000,
+        "toolSumMs": 500,
+        "grossMs": 702000,
+        "coveredMs": 1500
+      }
+    },
+    {
+      "dir": "11-zstd",
+      "purpose": "the same log stored with Zstandard",
+      "coversRequirement": [
+        11
+      ],
+      "file": "session.v4.jsonl.zstd",
+      "compressed": true,
+      "expect": {
+        "grossMs": 900,
+        "coveredMs": 700,
+        "toolSumMs": 300,
+        "startingContextTokens": 30
+      }
+    },
+    {
+      "dir": "12-reasoning-chars",
+      "purpose": "reasoning characters without reasoning tokens",
+      "coversRequirement": [
+        12
+      ],
+      "file": "session.v4.jsonl",
+      "compressed": false,
+      "expect": {
+        "reasoningChars": 120,
+        "answerChars": 10,
+        "reasoningTokensUnavailable": true,
+        "grossMs": 2100,
+        "coveredMs": 2000,
+        "modelMsSum": 2000,
+        "startingContextTokens": 2000
+      }
+    }
+  ]
+}

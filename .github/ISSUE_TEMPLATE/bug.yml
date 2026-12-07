@@ -1,0 +1,30 @@
+---
+name: Bug report
+about: A number looks wrong, a session fails to read, or the CLI misbehaves
+title: ""
+labels: bug
+---
+
+**What did you run?**
+
+```
+node bin/dsh-meter.mjs <command> <args>
+```
+
+**What did you expect, and what did you get?**
+
+**Can you reduce it to intervals?**
+A minimal log fragment (timestamps and event types, values replaced) is far more useful
+than a full session. If you cannot share one, say so and describe the shape — a fixture
+can be written from a description.
+
+**Environment**
+
+- Node version (`node --version`; 22.15 or newer is required for `.zstd` logs):
+- OS:
+- Harness build, if the session came from one:
+
+**Is this a disagreement about a definition?**
+If yes, name the metric from `node bin/dsh-meter.mjs contract` and say which part of its
+rule you think is wrong. Definitions are versioned, and a well-argued change is a
+contract bump, not a patch.

@@ -1,0 +1,43 @@
+diff --git a/mcp/server.mjs b/mcp/server.mjs
+--- a/mcp/server.mjs
++++ b/mcp/server.mjs
+@@ -15,6 +15,7 @@ import { backgroundDesktopArgs, backgroundRequestFile, startBackgroundDesktop }
+ import { TOOL_NAMES,LITE_TOOL_NAMES,normalizeEnabledTools,buildServerInstructions } from './settings.mjs';
+ import { BrowserLane, isGeckoExecutable } from './browser.mjs';
+ import { LocalVisualParser, VisualControls } from './visual-controls.mjs';
++import * as visualFallback from './visual-fallback.mjs';
+ import { DESKTOP_ONLY_TOOLS,pruneToolSchemaForComponents,isBrowserCall,isQuietCall,isToolAvailableForComponents,NEW_TAB,USER_CONNECT,LIBRARY_TARGET,ELEMENT_ID,BACKGROUND_FIRST,INTERRUPTIBLE_ACTIONS,INPUT_ACTIONS,toolAnnotations } from './catalog.mjs';
+ import { assertOperation, collectApprovalRequirements, consumeGrant } from './policy.mjs';
+ import { budgetOcr, budgetTree, bytesOf, observationFileResult, spill, summarizeTree, TreeDeltas } from './observation-budget.mjs';
+@@ -42,6 +43,9 @@ const startupSettings = (() => { try { return JSON.parse(process.env.WCU_SETTING
+ // shows no notes; auto also records what each call did for the adapter.
+ const learningMode = learning.learningMode(process.env.WCU_LEARNING_MODE || startupSettings.learningMode);
+ const automaticVision = startupSettings.visualControlsEnabled === true;
++// Local patch: 'auto' keeps the 0.6.7 behaviour, 'explicit' runs the local
++// visual parser only for a call that passes vision:true.
++const fallbackVisionMode = visualFallback.visualFallbackMode(startupSettings.visualFallbackMode);
+ const offlineVision = startupSettings.visualControlsEnabled === undefined && process.env.WCU_VISION_MODELS && process.env.WCU_VISION_PYTHON;
+ const visualParser = automaticVision || offlineVision ? new LocalVisualParser(startupSettings.visualPython || process.env.WCU_VISION_PYTHON) : null;
+ const visualPoint = Symbol('verified visual control');
+@@ -1882,8 +1886,8 @@ async function observationText(action, args, request) {
+   const window = result.windowObservation;
+   if (args.vision && (!window?.hwnd || result.targetResponsive===false)) result.vision={status:'unavailable',reason:'The target window is unavailable or unresponsive.'};
+   const missing = action === 'find' ? !result.results?.length : (result.nodeCount ?? 0) <= 20 || result.truncated;
+-  if (visualControls && args.vision!==false && window?.hwnd && args.scope !== 'desktop' && result.targetResponsive !== false &&
+-      !request?.cancelled && !args.controlType && (args.vision || automaticVision && missing || args.visualRegion && action !== 'find')) {
++  if (visualFallback.visionFallbackAllowed(args, {visualControls, automaticVision, mode: fallbackVisionMode, action, missing,
++      window, targetResponsive: result.targetResponsive, cancelled: !!request?.cancelled})) {
+     result.vision = await visualControls.observe(result,{nativeWindowHandle:Number(window.hwnd),processId:Number(window.processId)},request,args.visualRegion,action!=='find' || args.ocrFallback!==false,args.vision===true);
+     if (result.vision.status === 'ready') {
+       if (action === 'find') {
+diff --git a/mcp/settings-schema.mjs b/mcp/settings-schema.mjs
+--- a/mcp/settings-schema.mjs
++++ b/mcp/settings-schema.mjs
+@@ -23,6 +23,7 @@ export const SETTINGS_SCHEMA = Object.freeze(Object.fromEntries(Object.entries({
+   chatDefaultSince: integer(0, Number.MAX_SAFE_INTEGER, 0, undefined),
+   visualControlsEnabled: toggle(false, '本地视觉控件识别 / Local visual controls'),
+   visualPython: {type:'text',default:'',maxLength:1024,allowEmpty:true,description:'视觉模型 Python 路径 / Visual model Python executable'},
++  visualFallbackMode: choice(['auto','explicit'], 'auto', 'Visual fallback (auto|explicit)'),
+   desktopTarget: choice(['quiet','fast','hyperv'], 'quiet', '工作方式 / Work mode'),
+   hypervVm: {type:'text',default:'',maxLength:120,allowEmpty:true,description:'Hyper-V 虚拟机名称 / Hyper-V virtual machine name'},
+   virtualboxVm: {type:'text',default:'',maxLength:36,allowEmpty:true,description:'VirtualBox 虚拟机 ID / VirtualBox VM ID'},

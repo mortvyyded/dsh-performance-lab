@@ -1,0 +1,27 @@
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # 22.15 is the first release with zlib.zstdDecompressSync, which the
+        # compressed-session fixture needs.
+        os: [ubuntu-latest, windows-latest]
+        node: [22.15.0, 24.x]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: node --version
+      - run: node --test tests/
+      - run: node tests/selftest.mjs
+      - run: node bin/dsh-meter.mjs contract
+      - run: node scripts/check-export.mjs

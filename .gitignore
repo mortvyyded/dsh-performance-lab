@@ -1,0 +1,20 @@
+node_modules/
+npm-debug.log*
+.DS_Store
+Thumbs.db
+*.local
+*.log
+
+# Local measurements stay local: reports produced by --json / --md are working files.
+reports/
+*.report.json
+*.report.md
+
+# Never commit a real session log, a profile or a key.
+sessions/
+**/session.v*.jsonl
+**/session.v*.jsonl.zstd
+.env
+.env.*
+*.pem
+*.key

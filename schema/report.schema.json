@@ -1,0 +1,203 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/dsh-performance-lab/dsh-performance-lab/schema/report.schema.json",
+  "title": "dsh-meter report envelope",
+  "description": "The machine-readable report written by --json. Text, tool arguments and stream deltas are never included; a session is identified by its directory name only.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "tool",
+    "command",
+    "generatedAt",
+    "scope",
+    "sessions",
+    "aggregate"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "tool": {
+      "const": "dsh-meter"
+    },
+    "command": {
+      "enum": [
+        "session",
+        "group",
+        "ab",
+        "studio",
+        "surface",
+        "context",
+        "ptc"
+      ]
+    },
+    "generatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "scope": {
+      "type": "object",
+      "description": "What was read: session names or directories, options that change the numbers.",
+      "additionalProperties": true
+    },
+    "sessions": {
+      "type": "array",
+      "description": "A group report lists the per-session rows it read; a single-session report has no such list.",
+      "items": {
+        "$ref": "#/$defs/sessionRow"
+      }
+    },
+    "aggregate": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Totals over the listed sessions; null when a single session report carries its values inline."
+    }
+  },
+  "$defs": {
+    "sessionRow": {
+      "type": "object",
+      "description": "One row of a group report: the same measurement as a full session, without the inline metrics object and warnings list.",
+      "required": [
+        "session",
+        "role",
+        "grossMs",
+        "coveredMs",
+        "executor"
+      ],
+      "properties": {
+        "session": {
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "parent",
+            "delegated"
+          ]
+        },
+        "grossMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "coveredMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "executor": {
+          "enum": [
+            "native",
+            "ptc",
+            "ptc-unreported"
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
+    "session": {
+      "type": "object",
+      "required": [
+        "session",
+        "role",
+        "grossMs",
+        "coveredMs",
+        "executor",
+        "metrics",
+        "warnings"
+      ],
+      "properties": {
+        "session": {
+          "type": "string",
+          "description": "Directory name of the session, never its full path."
+        },
+        "role": {
+          "enum": [
+            "parent",
+            "delegated"
+          ]
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provider": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reasoningEffort": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "agentPreset": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "grossMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "coveredMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "executor": {
+          "enum": [
+            "native",
+            "ptc",
+            "ptc-unreported"
+          ]
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "metrics": {
+          "type": "object",
+          "description": "Aggregate of one session. Names and units are defined by schema/metrics.contract.json.",
+          "additionalProperties": true
+        },
+        "surface": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "context": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "studio": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "ptc": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "meta": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}
