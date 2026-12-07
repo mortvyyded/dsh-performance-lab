@@ -1,12 +1,19 @@
-# 03 вЂ” strict Visual Stale for cached element ids
+# 03 — strict Visual Stale for cached element ids
+
+> **UPSTREAM FIX AVAILABLE IN 0.6.8 — ROBLOX STUDIO RETEST PENDING.**
+> The problem below was reported as [issue #124](https://github.com/Yu-tao-Li/dsh-computer-use-win/issues/124)
+> and the maintainer shipped their own fix in
+> [v0.6.8](https://github.com/Yu-tao-Li/dsh-computer-use-win/releases/tag/v0.6.8). Do not apply
+> this diff to 0.6.8. What 0.6.8 does, as far as this repository can honestly say, is described
+> under [Upstream](#upstream); the diff below stays as the 0.6.7 record.
 
 Applies to `dsh-computer-use-win` **0.6.7**. Apply **first** (see the [index](../../../README.md)).
 
 ## The problem
 
 A cached element id is only valid while the picture the model was shown still matches the screen. The
-plugin's freshness gate hashed the **whole window**, so any pixel changing anywhere вЂ” a clock in the
-title bar, a log line at the bottom вЂ” invalidated every id, and the agent had to take a fresh snapshot and
+plugin's freshness gate hashed the **whole window**, so any pixel changing anywhere — a clock in the
+title bar, a log line at the bottom — invalidated every id, and the agent had to take a fresh snapshot and
 re-find elements it was already looking at. On a busy window that is most of the session.
 
 The gate also could not tell "the `visualRegion` the caller asked about changed" from "something else in
@@ -17,12 +24,12 @@ snapshot and be invalidated by a region they never covered.
 
 The freshness gate now compares the requested `visualRegion` **byte for byte**:
 
-- `bgraDigest()` вЂ” SHA-256 over the region's pixels, not the PNG, so re-rendering the same pixels does not
+- `bgraDigest()` — SHA-256 over the region's pixels, not the PNG, so re-rendering the same pixels does not
   look like a change;
-- `areaRect()` вЂ” the region in window coordinates, clipped to the window;
-- `pixelDifference()` / `decodePng()` вЂ” a small PNG decoder (IHDR/IDAT, zlib, filters 0вЂ“4, colour types 2
+- `areaRect()` — the region in window coordinates, clipped to the window;
+- `pixelDifference()` / `decodePng()` — a small PNG decoder (IHDR/IDAT, zlib, filters 0–4, colour types 2
   and 6) so the comparison is on pixels;
-- `resolve()` вЂ” fast path on the full digest, otherwise compare only the region; on a mismatch return
+- `resolve()` — fast path on the full digest, otherwise compare only the region; on a mismatch return
   `WCU_VISUAL_STALE` instead of quietly serving a stale id.
 
 `scripts/windows-uia.ps1` gets the same idea on the PowerShell side: `Confirm-VisualPoint` checks the
@@ -78,14 +85,36 @@ cp scripts/windows-uia.ps1.orig scripts/windows-uia.ps1
 
 ## Limits
 
-- The PNG decoder handles the subset the backend actually emits (8-bit, no interlace, filters 0вЂ“4,
+- The PNG decoder handles the subset the backend actually emits (8-bit, no interlace, filters 0–4,
   RGB and RGBA). Anything else is reported as a decode failure, which the gate treats as stale.
 - Comparing a large region costs more than hashing a 64-byte digest; measurements were taken on windows
-  of 300вЂ“900 px, not on 4K full-screen regions.
+  of 300–900 px, not on 4K full-screen regions.
 - The stub tests prove the decision logic, not the pixel equality of a real screen capture; that was
   checked by hand on Windows 11 only.
 
 ## Upstream
 
-Ready to offer as a pull request: the README of the patch set already contains the issue text вЂ” "the
-freshness gate hashes the whole window while `visualRegion` only selects the cache key".
+Status: **UPSTREAM FIX AVAILABLE IN 0.6.8 — ROBLOX STUDIO RETEST PENDING.**
+
+Facts, kept separate from claims:
+
+- **Investigated here on 0.6.7.** The problem was found and measured against
+  `dsh-computer-use-win` 0.6.7 — whole-window hashing in the freshness gate, `visualRegion`
+  used only as a cache key. The reproduction and the numbers in this README are from that
+  version.
+- **Reported upstream.** [Issue #124](https://github.com/Yu-tao-Li/dsh-computer-use-win/issues/124)
+  carries that reproduction; the maintainer closed it with a release.
+- **The maintainer implemented their own fix in 0.6.8.** It is their implementation, not this
+  diff. Nothing here says 0.6.8 contains this repository's code or an identical design.
+- **What 0.6.8 does, per the upstream notes.** The fast path on the full-image hash stays;
+  when that hash changes, the gate compares the exact pixels of the target element with a
+  6 px margin, and the safety checks the gate enforces are preserved.
+- **Confirmed by the maintainer in their own test environment**, credited to `@mortvyyded`
+  in the 0.6.8 release notes.
+- **Not confirmed here.** No independent retest in Roblox Studio has been run against 0.6.8;
+  this repository's Windows host was not updated, and no new computer-use research was done
+  for this release.
+
+Consequences for a reader: the diff below is the historical record for 0.6.7 — apply it to
+0.6.7 only. If you run 0.6.8, you already have an upstream fix and need nothing from here.
+

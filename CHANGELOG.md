@@ -3,7 +3,7 @@
 All notable changes to this project. The metric contract has its own version
 (`schemaVersion`); changing a definition is a contract bump and must be called out here.
 
-## [0.1.0] — 2026-12-07
+## [0.1.0] — 2026-12-08
 
 First public release of the tool, its fixture suite and the research it came from.
 
@@ -18,10 +18,20 @@ First public release of the tool, its fixture suite and the research it came fro
 - Fourteen synthetic fixtures with hand-computed expectations, a generator that can be
   re-run and `--check`ed, and a test that refuses machine paths, real names or editor
   mentions in any fixture.
-- 56 checks: fixtures, CLI behaviour, schema validation, log reading.
+- 67 checks: fixtures, CLI behaviour, schema validation, log reading, relative links.
 - `scripts/check-export.mjs` — privacy scanner for the export directory.
 - Research notes 01–05 and four guides on measuring without self-deception.
 - Patches for a third-party computer-use plugin, published as diffs with tests.
+
+### Upstream
+
+- The Visual Stale finding (patch 03, `dsh-computer-use-win` 0.6.7) was reported as
+  [issue #124](https://github.com/Yu-tao-Li/dsh-computer-use-win/issues/124) and the
+  maintainer shipped their own fix in
+  [v0.6.8](https://github.com/Yu-tao-Li/dsh-computer-use-win/releases/tag/v0.6.8),
+  crediting `@mortvyyded`. Status: **UPSTREAM FIX AVAILABLE IN 0.6.8 — ROBLOX STUDIO RETEST
+  PENDING**. The 0.6.8 implementation is the maintainer's, not this repository's code; the
+  0.6.7 patch stays as a historical record and is not applied to 0.6.8.
 
 ### Changed from the internal predecessor
 
@@ -37,10 +47,11 @@ First public release of the tool, its fixture suite and the research it came fro
 - Percentages of independent optimisations are not summed anywhere; the research notes
   report the combined state where it was measured.
 
-## Verification before the first release (not yet published)
+## Verification before the first release
 
-- 66 automated checks pass on Node 22.15 and 24.x: unit and fixture tests, the selftest,
-  schema validation, rendered-output payloads, compaction-budget parsing and the CLI.
+- 67 automated checks pass on Node 22.15 and 24.x in the repository's CI (Windows, Linux,
+  macOS; seven jobs): unit and fixture tests, the selftest, schema validation,
+  rendered-output payloads, compaction-budget parsing, the CLI and relative Markdown links.
 - All eight subcommands, `--json`, `--md` and a foreign working directory were exercised on
   the synthetic fixtures.
 - `npm pack` produces 19 files (48.1 kB packed); the tarball installs into an empty directory

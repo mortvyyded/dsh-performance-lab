@@ -43,17 +43,28 @@ can be printed, written as Markdown, or emitted as JSON that validates against
 - the CLI (`session`, `group`, `ab`, `studio`, `surface`, `context`, `ptc`, `contract`);
 - fourteen synthetic session fixtures with hand-computed expectations and a generator that
   can be re-run and checked;
-- 65 automated checks that need no Harness installation, no network and no keys;
+- 67 automated checks that need no Harness installation, no network and no keys;
 - five research notes with sample sizes, conditions and an explicit status per claim;
 - four benchmark task definitions and four protocols — all marked **NOT RUN**;
 - four guides on measuring without fooling yourself;
 - four diffs against a third-party computer-use plugin (MIT), each with its test, the exact
   base version, base and result hashes, and a reverse path.
 
+**Upstream.** One of those diffs described a bug that the plugin's maintainer has since fixed
+in their own release: the Visual Stale problem on 0.6.7 was reported as
+[issue #124](https://github.com/Yu-tao-Li/dsh-computer-use-win/issues/124), and
+[v0.6.8](https://github.com/Yu-tao-Li/dsh-computer-use-win/releases/tag/v0.6.8) ships the
+maintainer's fix, crediting `@mortvyyded`. 0.6.8 keeps the fast path on the full-image hash
+and compares the exact pixels of the target element with a 6 px margin when that hash
+changes; the safety checks are preserved. The maintainer reports it working in their own test
+environment — an independent retest in Roblox Studio has not been done here, so the status
+stays **UPSTREAM FIX AVAILABLE IN 0.6.8 — ROBLOX STUDIO RETEST PENDING**. This is not our code
+shipped upstream, and the 0.6.7 diffs are not applied to 0.6.8.
+
 **Install** (there is no npm release yet; this is a checkout):
 
 ```bash
-git clone https://github.com/<owner>/dsh-performance-lab.git
+git clone https://github.com/mortvyyded/dsh-performance-lab.git
 cd dsh-performance-lab
 node --version          # 22.15 or newer
 node bin/dsh-meter.mjs session fixtures/01-basic
@@ -85,7 +96,10 @@ This is an independent, unofficial project, not affiliated with or endorsed by D
 > unattributed time; the prompt's growth and compactions; the tool surface and what was never
 > called; container accounting that refuses to double-count. Metrics are declared with units
 > and windows in a JSON contract, and the research notes state their sample sizes and their
-> negative results. MIT for code, CC BY 4.0 for the write-ups. Experimental.
+> negative results. One finding from the bundled patch set is already fixed upstream, in
+> dsh-computer-use-win 0.6.8. MIT for code, CC BY 4.0 for the write-ups. Experimental.
+>
+> https://github.com/mortvyyded/dsh-performance-lab — release v0.1.0.
 
 ## Что не писать в объявлении
 
@@ -94,4 +108,6 @@ This is an independent, unofficial project, not affiliated with or endorsed by D
 - Не складывать проценты независимых оптимизаций.
 - Не называть Native или PTC универсально лучше: n = 2, без рандомизации, плечи неравны.
 - Не выдавать T1–T4 за проведённые эксперименты — они помечены NOT RUN.
+- Не утверждать, что upstream взял наш код: в 0.6.8 авторское исправление, не наш diff, и
+  независимой проверки в Roblox Studio не было (статус — ROBLOX STUDIO RETEST PENDING).
 - Не обещать работу на всех версиях Harness и не заявлять production-ready.

@@ -149,11 +149,12 @@ edit. The metric contract is versioned (`schemaVersion: 1`).
 | operating system exercised by the author | Windows |
 | CI matrix | Windows, Linux and macOS on Node 22.15 and 24 |
 
-The CI matrix is configured but had not run in a public repository at the time of this
-release, so Linux and macOS are **untested** here, not supported-but-unverified. A log
-format change in a future Harness version will show up as `unavailable` metrics or a
-schema failure, not as a silently wrong number: the reader counts unparsed lines and
-prints them.
+The CI matrix runs on every push: seven jobs cover Windows, Linux and macOS on Node 22.15 and
+24, plus a Windows-only job for the patch diffs. A log format change in a future Harness
+version will show up as `unavailable` metrics or a schema failure, not as a silently wrong
+number: the reader counts unparsed lines and prints them. Nothing here claims compatibility
+with every Harness version — the contract is the `session.v4` log format this tool was built
+against.
 
 ## Privacy: a session log is your work
 
@@ -166,6 +167,32 @@ project name that appears in a tool argument.
 - The fixtures in `fixtures/` are synthetic and are the only logs in this repository.
 - Before you attach a real report to an issue, open it and read it. `scripts/check-export.mjs`
   is the scanner this project runs on itself; run it on your own export too.
+
+## Upstream contributions
+
+One finding from `patches/` left this repository. The Visual Stale problem in
+`dsh-computer-use-win` 0.6.7 — a cached element id invalidated by animation anywhere in the
+window — was reported as issue
+[#124](https://github.com/Yu-tao-Li/dsh-computer-use-win/issues/124), and the maintainer
+shipped a fix of their own in
+[v0.6.8](https://github.com/Yu-tao-Li/dsh-computer-use-win/releases/tag/v0.6.8), crediting
+`@mortvyyded` in the release notes.
+
+What is true about the shipped fix:
+
+- the problem was investigated here on 0.6.7, with the measurements in
+  [`patches/…/03-visual-stale-area-digest`](patches/dsh-computer-use-win/0.6.7/03-visual-stale-area-digest/README.md);
+- the maintainer implemented their own fix in 0.6.8;
+- 0.6.8 keeps the fast path on the full-image hash, and when that hash changes it compares
+  the exact pixels of the target element with a 6 px margin;
+- the safety checks the freshness gate enforces are preserved;
+- the maintainer reports it working in their own test environment;
+- an independent retest in Roblox Studio has **not** been done here.
+
+This is not a claim that 0.6.8 contains this repository's code or an identical
+implementation. The shipped fix is the maintainer's; the patch in
+`patches/dsh-computer-use-win/0.6.7/` stays as the historical 0.6.7 record and is not
+applied to 0.6.8.
 
 ## An unofficial project
 

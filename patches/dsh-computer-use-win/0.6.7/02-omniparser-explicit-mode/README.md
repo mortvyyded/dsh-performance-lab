@@ -1,11 +1,11 @@
-# 02 вЂ” explicit OmniParser mode
+# 02 — explicit OmniParser mode
 
 Applies to `dsh-computer-use-win` **0.6.7**. Apply **before** patch 01 (see the [index](../../../README.md)).
 
 ## The problem
 
 When the UIA tree looked unusable, the plugin called the local vision fallback unconditionally. With the
-OmniParser worker installed that means: a 20вЂ“55 s cold start, 3.4вЂ“3.7 GB VRAM held for 120 s of idle
+OmniParser worker installed that means: a 20–55 s cold start, 3.4–3.7 GB VRAM held for 120 s of idle
 timeout, and a screenshot read even for a caller that only wanted the accessibility tree. On a 4 GB GPU
 (measured on a GTX 1650) that is the difference between a usable desktop and a machine that swaps.
 
@@ -13,8 +13,8 @@ timeout, and a screenshot read even for a caller that only wanted the accessibil
 
 A settings field `visualFallbackMode` with two values:
 
-- `auto` вЂ” previous behaviour (fallback may run whenever the tree is unusable);
-- `explicit` вЂ” fallback runs only when the caller passes `vision: true`.
+- `auto` — previous behaviour (fallback may run whenever the tree is unusable);
+- `explicit` — fallback runs only when the caller passes `vision: true`.
 
 `visionFallbackAllowed()` in the new `mcp/visual-fallback.mjs` is the single decision point; `server.mjs`
 calls it instead of the unconditional `observe()` at the two old call sites. The default stays `auto`, so
@@ -24,9 +24,9 @@ the patch is inert until the setting is changed.
 
 | file | change |
 |---|---|
-| `mcp/server.mjs` | replace the unconditional fallback with `visionFallbackAllowed(...)` (previously lines 1885вЂ“1886) |
+| `mcp/server.mjs` | replace the unconditional fallback with `visionFallbackAllowed(...)` (previously lines 1885–1886) |
 | `mcp/settings-schema.mjs` | declare `visualFallbackMode` (`enum: ["auto", "explicit"]`, default `auto`) |
-| `mcp/visual-fallback.mjs` | **new file** вЂ” pure decision function, 2 KB |
+| `mcp/visual-fallback.mjs` | **new file** — pure decision function, 2 KB |
 
 The full diff is `patch/plugin-0.6.7.patch`; the new module is also given as a plain file
 (`patch/visual-fallback.mjs`) because it is ours, not a modification of somebody else's code.
@@ -60,7 +60,7 @@ both sides:
 | `mcp/settings-schema.mjs` | `F2A80C6E89F6C341F4975CDC9A5F2E4C8996E12E928BDCE7F6C84B7D29973DD8` | `BD2EF8FC2F8D92FC67FB7D6D29FA17E38853D580B8D56CDC6AB03387112457B3` |
 
 `mcp/server.mjs` is the shared file: patch 01 changes it too, so it reaches
-`B90206BCвЂ¦31204` only after 01. Both "before" values are the pristine 0.6.7 files вЂ” patch 03
+`B90206BC…31204` only after 01. Both "before" values are the pristine 0.6.7 files — patch 03
 does not touch either of them. The patch had to be rebuilt because the version first kept
 here carried a mangled context and the named-import form that fails on a live server (see
 *Import shape matters* below); the round-trip check described in the
@@ -89,7 +89,7 @@ Remove the `visualFallbackMode` key from the profile.
 ## Limits
 
 - `explicit` means the caller must know to ask for vision. A model that never sets `vision: true` will
-  simply get emptier trees вЂ” which is the intended trade, but it should be a deliberate setting.
+  simply get emptier trees — which is the intended trade, but it should be a deliberate setting.
 - The patch does not make the worker faster once it is running; it only stops it from running unasked.
 
 ## Upstream

@@ -1,4 +1,4 @@
-# 01 вЂ” keyboard chords and an honest `verifyValue`
+# 01 — keyboard chords and an honest `verifyValue`
 
 Applies to `dsh-computer-use-win` **0.6.7**. Apply **after** patches 03 and 02 (see the [index](../../../README.md)).
 
@@ -7,11 +7,11 @@ Applies to `dsh-computer-use-win` **0.6.7**. Apply **after** patches 03 and 02 (
 **Key chords under a non-Latin layout.** `sendKeys` built a chord by mapping each character through the
 active keyboard layout. With a Russian layout active, `Ctrl+A` produced the Cyrillic `С„` key code, so
 select-all, copy, paste and undo did nothing (reproduced on Windows 11, layout `0419`). The patch maps
-letters `aвЂ“z` and digits `0вЂ“9` to fixed virtual-key codes (`VK_A`вЂ¦`VK_Z`, `VK_0`вЂ¦`VK_9`) inside a chord
+letters `a–z` and digits `0–9` to fixed virtual-key codes (`VK_A`…`VK_Z`, `VK_0`…`VK_9`) inside a chord
 and keeps the layout lookup only for punctuation.
 
 **`verifyValue` claimed success it had not observed.** `type_text` with `verifyValue: true` returned
-`sent` even when the control stayed empty вЂ” the readback was never compared with the requested text.
+`sent` even when the control stayed empty — the readback was never compared with the requested text.
 After the patch the result carries `verification: "observed" | "mismatch" | "sent"`, where `mismatch`
 reports the expected and actual lengths, so a caller can tell "typed" from "typed into a field that
 discarded it".
@@ -64,7 +64,7 @@ and the Notepad round-trip failed: `type_text` took the clipboard-paste path and
 editor (`focusedControl: null` in the same reply). `verifyValue` is therefore best-effort by design:
 
 - it appears only when the target exposes a text control whose value can be read back through UIA;
-- it is absent вЂ” not empty, not `"sent"` вЂ” when the backend cannot read the field, and a caller must
+- it is absent — not empty, not `"sent"` — when the backend cannot read the field, and a caller must
   not read its absence as success;
 - the runtime test asserts a hard requirement (`verifyValue === "abc"`) and will fail on a machine
   where Notepad's editor is not readable through UIA. Run it with a desktop available, and treat a

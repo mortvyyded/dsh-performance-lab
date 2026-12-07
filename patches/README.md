@@ -9,8 +9,26 @@ inside it is not ours to redistribute.
 |---|---|---|---|---|
 | 01 | [keyboard chords and `verifyValue`](dsh-computer-use-win/0.6.7/01-keyboard-and-verifyvalue/) | `scripts/windows-uia.ps1`, `mcp/server.mjs` | `Ctrl+A/C/V/Z` failed under a non-Latin keyboard layout; `type_text` reported `sent` when the field was empty | two reproducible bugs — a good PR |
 | 02 | [explicit OmniParser mode](dsh-computer-use-win/0.6.7/02-omniparser-explicit-mode/) | `mcp/server.mjs`, `mcp/settings-schema.mjs`, new `mcp/visual-fallback.mjs` | the fallback loaded local vision models on every miss (20–55 s cold, 3.4–3.7 GB VRAM) even when the caller did not ask for vision | a feature request, not a bug |
-| 03 | [strict Visual Stale](dsh-computer-use-win/0.6.7/03-visual-stale-area-digest/) | `mcp/visual-controls.mjs`, `scripts/windows-uia.ps1` | any pixel change anywhere invalidated cached element ids, even outside `visualRegion` | a good PR with a clear reproduction |
+| 03 | [strict Visual Stale](dsh-computer-use-win/0.6.7/03-visual-stale-area-digest/) | `mcp/visual-controls.mjs`, `scripts/windows-uia.ps1` | any pixel change anywhere invalidated cached element ids, even outside `visualRegion` | **UPSTREAM FIX AVAILABLE IN 0.6.8 — ROBLOX STUDIO RETEST PENDING** (issue [#124](https://github.com/Yu-tao-Li/dsh-computer-use-win/issues/124)) |
 | 04 | [MCP tool on-demand](dsh-computer-use-win/0.6.7/04-mcp-tool-on-demand/) | `mcp/dsh-plugin.mjs` | the plugin never passed `toolLoading` through, so all 14 desktop tools sat in every prompt (16 030 chars) | a good PR: the host already supports the option |
+
+## Upstream
+
+Patch 03 no longer needs to be offered as a pull request. The problem was reported as
+[issue #124](https://github.com/Yu-tao-Li/dsh-computer-use-win/issues/124) (researched here
+on 0.6.7), and the maintainer shipped their own fix in
+[v0.6.8](https://github.com/Yu-tao-Li/dsh-computer-use-win/releases/tag/v0.6.8), with a
+thank-you to `@mortvyyded` in the release notes.
+
+- Status: **UPSTREAM FIX AVAILABLE IN 0.6.8 — ROBLOX STUDIO RETEST PENDING.**
+- 0.6.8 keeps the fast path on the full-image hash; when that hash changes it compares the
+  exact pixels of the target element with a 6 px margin, and the safety checks of the
+  freshness gate are preserved.
+- The maintainer reports it working in their own test environment. An independent retest in
+  Roblox Studio has not been done here.
+- The fix in 0.6.8 is the maintainer's implementation, not a copy of these diffs. Do not
+  apply the 0.6.7 patches to 0.6.8, and do not read this as "upstream merged our code".
+- This patch stays as the historical 0.6.7 record, with its hashes and its test.
 
 ## Ground rules
 
