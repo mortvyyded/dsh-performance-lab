@@ -134,7 +134,9 @@ that argues for it and the hash of the file it expects.
 
 ## Status
 
-Version 0.1.0 — the first experimental public release. It is a measurement tool for one
+Version 0.1.1 — the first experimental public release, plus a packaging fix over 0.1.0
+(`npm install` from a path used to print nothing through the link it creates; see the
+[changelog](CHANGELOG.md)). It is a measurement tool for one
 log format on one product line, not a production-ready solution for every Harness version:
 the log schema is the contract, and a schema change is a version bump here, not a silent
 edit. The metric contract is versioned (`schemaVersion: 1`).
