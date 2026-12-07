@@ -4,17 +4,21 @@
 // deltas are missing from the text the report prints.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const cli = join(here, '..', 'bin', 'dsh-meter.mjs');
 const fixture = (name) => join(here, '..', 'fixtures', name);
+const scratch = mkdtempSync(join(tmpdir(), 'dsh-meter-render-'));
 
 function report(name) {
-  const out = join(here, '..', `.tmp-${name}.json`);
+  // The report is written outside the repository on purpose: a report carries the
+  // runner's own paths, and a stray one in the tree is exactly what check-export refuses.
+  const out = join(scratch, `${name}.json`);
   const run = spawnSync(process.execPath, [cli, 'session', fixture(name), '--json', out], { encoding: 'utf8' });
   assert.equal(run.status, 0, run.stderr);
   return readFileSync(out, 'utf8');
@@ -49,3 +53,5 @@ test('deltas without a block-start contribute no characters', () => {
   assert.equal(chars.charsFromContent, 1, 'one message fell back to its content block');
   assert.match(chars.note, /never converted to reasoning tokens/);
 });
+
+process.on('exit', () => rmSync(scratch, { recursive: true, force: true }));
