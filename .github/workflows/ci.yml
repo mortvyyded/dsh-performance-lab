@@ -27,7 +27,8 @@ jobs:
       - name: Versions
         run: node --version && npm --version
       - name: Unit and fixture suite
-        run: node --test tests/
+        # A glob, not a directory: Node 24 no longer expands `tests/` for us.
+        run: node --test "tests/*.test.mjs"
       - name: Selftest
         run: node tests/selftest.mjs
       - name: Fixtures are deterministic
@@ -141,7 +142,8 @@ jobs:
           foreach ($s in @(
             '03-visual-stale-area-digest/visual-controls.mjs.diff',
             '03-visual-stale-area-digest/windows-uia.ps1.diff',
-            '02-omniparser-explicit-mode/patch/plugin-0.6.7.patch'
+            '02-omniparser-explicit-mode/patch/plugin-0.6.7.patch',
+            '01-keyboard-and-verifyvalue/keyboard-and-verifyvalue.diff'
           )) { git -c core.autocrlf=false apply -p1 (Join-Path $P $s) }
           Copy-Item (Join-Path $P '02-omniparser-explicit-mode/patch/visual-fallback.mjs') 'mcp/visual-fallback.mjs'
           node --test (Join-Path $P '02-omniparser-explicit-mode/test/visual-fallback.test.mjs')

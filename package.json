@@ -26,8 +26,8 @@
     "node": ">=22.15.0"
   },
   "scripts": {
-    "test": "node --test tests/ && node tests/selftest.mjs",
-    "test:unit": "node --test tests/",
+    "test": "node --test \"tests/*.test.mjs\" && node tests/selftest.mjs",
+    "test:unit": "node --test \"tests/*.test.mjs\"",
     "selftest": "node tests/selftest.mjs",
     "fixtures": "node scripts/generate-fixtures.mjs",
     "fixtures:check": "node scripts/generate-fixtures.mjs --check",

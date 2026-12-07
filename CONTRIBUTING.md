@@ -5,7 +5,7 @@ Small, tested, honest changes are welcome.
 ## Before you open a pull request
 
 ```
-node --test tests/          # 56 checks
+node --test "tests/*.test.mjs"  # 65 checks (a glob: Node 24 does not expand a directory)
 node tests/selftest.mjs     # the original self-check, kept for continuity
 node scripts/check-export.mjs   # privacy scanner; must be clean
 ```
