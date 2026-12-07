@@ -45,3 +45,17 @@ diff of every document, because a scanner cannot tell an aggregate from a transc
 Open an issue describing the class of leak without repeating the value, or write to the
 maintainer address in [SECURITY.md](../SECURITY.md). If the leak is in a released
 artifact, the artifact is withdrawn and reissued; the changelog says what was removed.
+
+## Checking the history, not only the working tree
+
+`node scripts/check-export.mjs` reads the files on disk. `node scripts/privacy-history.mjs` goes
+further: it walks every commit with `git log -p`, keeps the touched file path with each
+finding, scans every tracked file, and scans the file list `npm pack --dry-run` would ship.
+Both are expected to print `clean` before a public release; neither proves the absence of
+private material, it only proves the rules below did not fire.
+
+The rules cover absolute Windows and Unix home paths, the private project's name, internal
+names of that project's game, session-shaped identifiers, API keys, bearer tokens, private
+keys and email addresses. The four files whose job is to name those patterns are allowlisted
+by path — an allowlist entry is a statement about a file, so it deserves a second read
+before it is extended.

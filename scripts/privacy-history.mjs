@@ -30,13 +30,18 @@ function scan(label, text) {
 
 let problems = [];
 
-// 1. every commit's full patch
+// 1. every commit, every touched file, with the file path kept so the allowlist works
 const log = git('log', '-p', '--all', '--format=commit %H %s');
-const byCommit = log.split(/^commit /m).filter(Boolean);
-for (const chunk of byCommit) {
-  const head = chunk.split('\n', 1)[0].slice(0, 60);
-  problems.push(...scan(`history ${head}`, chunk));
+const commits = log.split(/^commit /m).filter(Boolean);
+for (const chunk of commits) {
+  const head = chunk.split('\n', 1)[0].slice(0, 70);
+  for (const part of chunk.split(/^diff --git /m).slice(1)) {
+    const pathMatch = part.match(/^\+\+\+ b\/(.+)$/m);
+    const path = pathMatch ? pathMatch[1].trim() : '(unknown)';
+    problems.push(...scan(`history ${head} ${path}`, part));
+  }
 }
+const byCommit = commits;
 
 // 2. everything tracked, plus untracked files check-export also sees
 const files = git('ls-files').split('\n').filter(Boolean);
@@ -56,7 +61,7 @@ for (const file of packed) {
 // Files that exist to name the forbidden patterns, plus the licence files that carry
 // the copyright holder's public handle on purpose.
 const allowed = (line) =>
-  /docs\/privacy\.md|scripts\/check-export\.mjs|scripts\/privacy-history\.mjs|tests\/fixtures\.test\.mjs|^tracked LICENSE|^npm LICENSE/.test(
+  /docs\/privacy\.md|scripts\/check-export\.mjs|scripts\/privacy-history\.mjs|tests\/fixtures\.test\.mjs|(?:^|\s|\/)LICENSE(?:\s|$)|\/LICENSE-docs|LICENSE-docs$/.test(
     line,
   );
 problems = problems.filter((line) => !allowed(line));
