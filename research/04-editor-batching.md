@@ -71,4 +71,4 @@ redo it with a different threshold.
 
 ---
 
-Licence: CC BY 4.0 — see [LICENSE-docs](../LICENSE-docs).
+Licence: CC BY 4.0 — see [LICENSE-DOCS](../LICENSE-DOCS).

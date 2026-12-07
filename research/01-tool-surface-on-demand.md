@@ -93,4 +93,4 @@ no addition of −8.2 % and −13.2 %. The −20.3 % is one measured row, not a 
 
 ---
 
-Licence: CC BY 4.0 — see [LICENSE-docs](../LICENSE-docs).
+Licence: CC BY 4.0 — see [LICENSE-DOCS](../LICENSE-DOCS).

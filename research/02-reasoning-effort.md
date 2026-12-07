@@ -47,10 +47,24 @@ two High-class findings as "contract risk"), which is exactly the item a review 
 produce. A review that trades severity for 17 % of time is a worse review, and the note
 says so instead of quoting the 17 %.
 
-**Off.** No controlled Off runs exist in the evidence this note is built on. An earlier
-three-mode grid (High / Low / Off × three tasks × three repetitions = 27 cells) was
-designed and stopped after three cells of one task; three cells are not a comparison, and
-no Off number is reported here.
+**Off — single-run probes, not a comparison.** One earlier round of the speed work ran a
+three-mode grid and stopped after the first cell, which left three unbalanced probes on a
+much smaller, mechanical task set (T1–T3). They are reported here as what they are: one run
+per cell, different tasks per row, no repetition, no pairing, and therefore no effect size
+that can be quoted as a percentage of anything general.
+
+| probe | modes compared | gross, s | output tokens | steps | outcome |
+|---|---|---|---|---|---|
+| T1 — find a value in one file | low → off | 24.3 → 17.4 | 2 850 → 1 184 | — | both passed |
+| T2 — same, different question | off → low | 12.8 → 14.9 | — | — | both passed |
+| T3 — small multi-step fix | high / off / low | 87.0 / 72.5 / 45.5 | — | 18 / 17 / 12 | all passed |
+
+Read against each other they point in opposite directions (T1 faster at Off, T2 slower at
+Off), which is precisely what one run per cell produces. The 27-cell grid that would have
+made Off a measured level (three tasks × three repetitions per level) was designed and
+abandoned after three cells; **no controlled Off measurement exists**, and Off is not part
+of the High/Low table above. The three `off` descriptors seen in history are delegation
+settings, not experiments.
 
 ## What must not be mixed in
 
@@ -79,4 +93,4 @@ repository as data: the original tasks were private work.
 
 ---
 
-Licence: CC BY 4.0 — see [LICENSE-docs](../LICENSE-docs).
+Licence: CC BY 4.0 — see [LICENSE-DOCS](../LICENSE-DOCS).

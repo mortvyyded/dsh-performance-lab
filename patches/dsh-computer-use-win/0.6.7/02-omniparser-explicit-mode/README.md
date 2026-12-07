@@ -50,18 +50,20 @@ the MCP server. The setting is read when the server starts (`WCU_SETTINGS_JSON`)
 
 ## Hashes
 
-The patch was regenerated from the patched and restored files of the installed 0.6.7 tree
-during the PUBLISH-04 check, so the numbers below are measured, not historical:
+The patch was regenerated from the 0.6.7 files during the PUBLISH-04 check and re-measured
+against the official tarball in the PUBLISH-05 audit, so the numbers below are measured on
+both sides:
 
-| file | before | after |
+| file | before (0.6.7 base / after patch 03) | after patch 02 |
 |---|---|---|
-| `mcp/server.mjs` (together with patch 01) | `66162685A44B22579CC74FF8FDAC6089ABBA40B59BDA61CCB1813DD1353CCC15` | `B90206BC31F7F71D8BE3A695044173822394E8DA018461303F3186D65AC31204` |
-| `mcp/settings-schema.mjs` | `BD2EF8FC2F8D92FC67FB7D6D29FA17E38853D580B8D56CDC6AB03387112457B3` | same |
+| `mcp/server.mjs` | `CF8F5A96C70D5E0D600A45517185706FCCB372D39A1F8841D2D8454F5A941593` | `66162685A44B22579CC74FF8FDAC6089ABBA40B59BDA61CCB1813DD1353CCC15` |
+| `mcp/settings-schema.mjs` | `F2A80C6E89F6C341F4975CDC9A5F2E4C8996E12E928BDCE7F6C84B7D29973DD8` | `BD2EF8FC2F8D92FC67FB7D6D29FA17E38853D580B8D56CDC6AB03387112457B3` |
 
-The first line is the shared file: patch 01 changes `mcp/server.mjs` too, so its "after"
-hash only exists once both are applied. The patch had to be rebuilt because the version
-first kept here carried a mangled context and the named-import form that fails on a live
-server (see *Import shape matters* below); the round-trip check described in the
+`mcp/server.mjs` is the shared file: patch 01 changes it too, so it reaches
+`B90206BC…31204` only after 01. Both "before" values are the pristine 0.6.7 files — patch 03
+does not touch either of them. The patch had to be rebuilt because the version first kept
+here carried a mangled context and the named-import form that fails on a live server (see
+*Import shape matters* below); the round-trip check described in the
 [index](../README.md#what-was-verified-here-and-how) is what caught it.
 
 ## Verify

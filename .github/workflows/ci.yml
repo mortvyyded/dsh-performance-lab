@@ -5,23 +5,152 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
-  test:
+  meter:
+    name: meter (${{ matrix.os }}, node ${{ matrix.node }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         # 22.15 is the first release with zlib.zstdDecompressSync, which the
         # compressed-session fixture needs.
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
         node: [22.15.0, 24.x]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
-      - run: node --version
-      - run: node --test tests/
-      - run: node tests/selftest.mjs
-      - run: node bin/dsh-meter.mjs contract
-      - run: node scripts/check-export.mjs
+      - name: Versions
+        run: node --version && npm --version
+      - name: Unit and fixture suite
+        run: node --test tests/
+      - name: Selftest
+        run: node tests/selftest.mjs
+      - name: Fixtures are deterministic
+        run: node scripts/generate-fixtures.mjs --check
+      - name: Metric contract is in sync with the code
+        run: node bin/dsh-meter.mjs contract
+      - name: Every subcommand runs on a fixture
+        shell: bash
+        run: |
+          for cmd in session group ab studio surface context ptc contract; do
+            case "$cmd" in
+              ab) node bin/dsh-meter.mjs ab --a fixtures/01-basic --b fixtures/02-parallel --root fixtures ;;
+              group) node bin/dsh-meter.mjs group fixtures ;;
+              contract) node bin/dsh-meter.mjs contract ;;
+              *) node bin/dsh-meter.mjs "$cmd" fixtures/01-basic ;;
+            esac
+          done
+      - name: JSON and Markdown output
+        shell: bash
+        run: |
+          out="$RUNNER_TEMP/report.json"
+          node bin/dsh-meter.mjs session fixtures/01-basic --json "$out"
+          node -e "const r=require(process.argv[1]); if (r.schemaVersion!==1) throw new Error('bad schemaVersion'); if (!r.sessions.length) throw new Error('no sessions');" "$out"
+          node bin/dsh-meter.mjs session fixtures/01-basic --md "$RUNNER_TEMP/report.md"
+          test -s "$RUNNER_TEMP/report.md"
+      - name: Export scanner
+        run: node scripts/check-export.mjs
+      - name: npm package builds and installs
+        shell: bash
+        run: |
+          set -e
+          npm pack --pack-destination "$RUNNER_TEMP" >/dev/null
+          tarball=$(ls "$RUNNER_TEMP"/dsh-meter-*.tgz | head -n 1)
+          mkdir -p "$RUNNER_TEMP/consumer"
+          cd "$RUNNER_TEMP/consumer"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund "$tarball" >/dev/null
+          node node_modules/dsh-meter/bin/dsh-meter.mjs session \
+            "$GITHUB_WORKSPACE/fixtures/01-basic" | head -n 5
+      - name: Runs from an unrelated working directory
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          node "$GITHUB_WORKSPACE/bin/dsh-meter.mjs" session \
+            "$GITHUB_WORKSPACE/fixtures/01-basic" | head -n 3
+
+  patches:
+    name: patch diffs (windows, node 22)
+    runs-on: windows-latest
+    # The four diffs target a Windows-only third-party plugin. This job checks
+    # that they apply to the pristine npm tarball and reverse cleanly; it does
+    # not run the plugin and needs no desktop.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.15.0
+      - name: Download the pristine 0.6.7 tarball
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'wcu'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $url = 'https://registry.npmjs.org/dsh-computer-use-win/-/dsh-computer-use-win-0.6.7.tgz'
+          Invoke-WebRequest -Uri $url -OutFile "$dir/wcu.tgz" -UseBasicParsing
+          $sha = (Get-FileHash "$dir/wcu.tgz" -Algorithm SHA256).Hash
+          if ($sha -ne '2C4DA54C1CF012940D11CDDE20FC4DCA18C4DFCF612F266DB38805C5933C09DD') {
+            throw "tarball sha256 changed: $sha"
+          }
+          tar -xzf "$dir/wcu.tgz" -C $dir
+      - name: Apply, check hashes, reverse, compare
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'wcu'
+          $tree = Join-Path $dir 'work'
+          Copy-Item (Join-Path $dir 'package') $tree -Recurse
+          Set-Location $tree
+          git init -q
+          git config core.autocrlf false
+          git config core.eol lf
+          git add -A > $null
+          git -c user.name=ci -c user.email=ci@example.invalid commit -qm base
+          $P = Join-Path $env:GITHUB_WORKSPACE 'patches/dsh-computer-use-win/0.6.7'
+          $chain = @(
+            @{ d = '03-visual-stale-area-digest/visual-controls.mjs.diff'; f = 'mcp/visual-controls.mjs'; h = 'E4E167DE977E434F62CD33D6A2FB06F04F454DC12436CCE9ECF856CBE5305EE0' },
+            @{ d = '03-visual-stale-area-digest/windows-uia.ps1.diff'; f = 'scripts/windows-uia.ps1'; h = '3D50D6D706928BD85D5C7ECFBCCB11D483F299746806F28B231C8FBBD702EC01' },
+            @{ d = '02-omniparser-explicit-mode/patch/plugin-0.6.7.patch'; f = 'mcp/server.mjs'; h = '66162685A44B22579CC74FF8FDAC6089ABBA40B59BDA61CCB1813DD1353CCC15' },
+            @{ d = '01-keyboard-and-verifyvalue/keyboard-and-verifyvalue.diff'; f = 'mcp/server.mjs'; h = 'B90206BC31F7F71D8BE3A695044173822394E8DA018461303F3186D65AC31204' },
+            @{ d = '04-mcp-tool-on-demand/dsh-plugin.diff'; f = 'mcp/dsh-plugin.mjs'; h = '9F97C0866FC6F0F90789C8CDD3D910798BA9AC0A5D61DB4447D28E13FC4AF573' }
+          )
+          foreach ($s in $chain) {
+            git -c core.autocrlf=false apply -p1 (Join-Path $P $s.d)
+            if ($LASTEXITCODE -ne 0) { throw "apply failed: $($s.d)" }
+            $got = (Get-FileHash $s.f -Algorithm SHA256).Hash
+            if ($got -ne $s.h) { throw "hash mismatch after $($s.d): $got" }
+          }
+          foreach ($s in $chain[4..0]) {
+            git apply --reverse -p1 (Join-Path $P $s.d)
+            if ($LASTEXITCODE -ne 0) { throw "reverse failed: $($s.d)" }
+          }
+          if ((git status --porcelain).Count -ne 0) { throw 'reverse did not restore the base tree' }
+          "patches: apply chain, hashes and reverse verified"
+      - name: Synthetic patch tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tree = Join-Path $env:RUNNER_TEMP 'wcu/work'
+          $P = Join-Path $env:GITHUB_WORKSPACE 'patches/dsh-computer-use-win/0.6.7'
+          Set-Location $tree
+          foreach ($s in @(
+            '03-visual-stale-area-digest/visual-controls.mjs.diff',
+            '03-visual-stale-area-digest/windows-uia.ps1.diff',
+            '02-omniparser-explicit-mode/patch/plugin-0.6.7.patch'
+          )) { git -c core.autocrlf=false apply -p1 (Join-Path $P $s) }
+          Copy-Item (Join-Path $P '02-omniparser-explicit-mode/patch/visual-fallback.mjs') 'mcp/visual-fallback.mjs'
+          node --test (Join-Path $P '02-omniparser-explicit-mode/test/visual-fallback.test.mjs')
+          if ($LASTEXITCODE -ne 0) { throw 'visual-fallback tests failed' }
+          $env:WCU_INSTALL = $tree
+          node (Join-Path $P '03-visual-stale-area-digest/test-visual-controls.mjs')
+          if ($LASTEXITCODE -ne 0) { throw 'visual-controls tests failed' }
+          # The keyboard suite's two static assertions only: its third case needs
+          # a live desktop and a readable Notepad editor.
+          node --test --test-name-pattern='chord builder|verification is not' `
+            (Join-Path $P '01-keyboard-and-verifyvalue/tests/keyboard.test.mjs')
+          if ($LASTEXITCODE -ne 0) { throw 'keyboard static tests failed' }

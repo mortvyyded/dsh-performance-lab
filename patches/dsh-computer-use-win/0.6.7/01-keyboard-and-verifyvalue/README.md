@@ -58,6 +58,21 @@ Covers: the chord builder's virtual-key mapping (static), the `verification` bra
 round-trip that opens a temporary Notepad window, types into it and closes it. The acceptance matrix run
 by hand was 8/8 under `ru-RU 0419`: `Ctrl+A/C/V/Z`, `Ctrl+Shift+Left`, `Alt+F4`, `Ctrl+S`.
 
+**The live case is environment-dependent.** In the PUBLISH-05 audit the two static assertions passed
+and the Notepad round-trip failed: `type_text` took the clipboard-paste path and returned no
+`verifyValue` at all, because the backend could not resolve a readable text control for the Notepad
+editor (`focusedControl: null` in the same reply). `verifyValue` is therefore best-effort by design:
+
+- it appears only when the target exposes a text control whose value can be read back through UIA;
+- it is absent — not empty, not `"sent"` — when the backend cannot read the field, and a caller must
+  not read its absence as success;
+- the runtime test asserts a hard requirement (`verifyValue === "abc"`) and will fail on a machine
+  where Notepad's editor is not readable through UIA. Run it with a desktop available, and treat a
+  failure there as "this environment cannot confirm delivery", not as "the patch is broken".
+
+That limitation is not a reason to skip the keyboard fix: the chord mapping is what made `Ctrl+A`
+work under a non-Latin layout, and it is proven by the static assertion regardless of the readback.
+
 ## Rollback
 
 ```sh

@@ -20,12 +20,19 @@ inside it is not ours to redistribute.
    context lines include them. Patch 04 is independent.
 3. **Keep your own backup.** Before applying, copy the file you are about to change. Every README says
    which files those are.
-4. **Test, do not trust.** Each patch ships the test used to accept it. They are deterministic and need
-   no desktop session (except the runtime part of the keyboard test, which opens Notepad for a moment).
-5. **These were not verified against a fresh install in this repository.** They were accepted on the
-   author's machine against 0.6.7, with the hashes recorded in each README.
-6. **Licence.** The patched files remain MIT, © the plugin's author. If you redistribute a patched file,
-   keep the package's copyright notice. The diffs themselves are offered under the same MIT terms.
+4. **Windows line endings.** Apply with `git -c core.autocrlf=false apply -p1 <diff>`. With
+   `core.autocrlf=true`, `git apply` writes CRLF into the touched files and none of the
+   hashes below match, although the change is textually right.
+5. **Test, do not trust.** Each patch ships the test used to accept it. They are
+   deterministic and need no desktop session, except the runtime part of the keyboard test,
+   which opens Notepad and is environment-dependent (see its README).
+6. **Verified against the pristine tarball.** The chain below was applied to the official
+   0.6.7 tarball from the registry, and reversed to byte-identical base files. What was
+   *not* done is running the patched plugin against a live DSH session: a clean apply is
+   not functional acceptance.
+7. **Licence.** The patched files remain MIT, © the plugin's author. If you redistribute a
+   patched file, keep the package's copyright notice. The diffs themselves are offered
+   under the same MIT terms.
 
 ## Reproducing the diffs
 
@@ -40,24 +47,58 @@ plugin's root directory. Nothing from the working repository is copied into this
 
 ## What was verified here, and how
 
-There is no pristine copy of `dsh-computer-use-win` 0.6.7 on the machine this repository
-was prepared on, and downloading one was out of scope, so the diffs were checked by
-round-trip against the installed copy rather than against a fresh tarball:
+The official tarball was downloaded from the registry, **not** installed and **not** unpacked
+through any lifecycle script:
 
-1. reverse the patches in the documented order (04, 01, 02, 03b, 03a) — every file
-   returns to the published hash of the base version;
-2. apply them forward (03a, 03b, 02, then copy `patch/visual-fallback.mjs` to
-   `mcp/visual-fallback.mjs`, then 01, then 04);
-3. compare all five files byte for byte — they are identical to the installed package.
-
-| file after the four patches | sha256 |
+| item | value |
 |---|---|
-| `mcp/server.mjs` | `B90206BC31F7F71D8BE3A695044173822394E8DA018461303F3186D65AC31204` |
-| `mcp/settings-schema.mjs` | `BD2EF8FC2F8D92FC67FB7D6D29FA17E38853D580B8D56CDC6AB03387112457B3` |
-| `mcp/dsh-plugin.mjs` | `9F97C0866FC6F0F90789C8CDD3D910798BA9AC0A5D61DB4447D28E13FC4AF573` |
-| `mcp/visual-controls.mjs` | `E4E167DE977E434F62CD33D6A2FB06F04F454DC12436CCE9ECF856CBE5305EE0` |
-| `scripts/windows-uia.ps1` | `EFFBC5581F552174C68002E923B7D080084689648D33C0629286D8E5E0A8EBCE` |
+| url | `https://registry.npmjs.org/dsh-computer-use-win/-/dsh-computer-use-win-0.6.7.tgz` |
+| version | 0.6.7 |
+| size | 789 361 bytes |
+| sha256 | `2C4DA54C1CF012940D11CDDE20FC4DCA18C4DFCF612F266DB38805C5933C09DD` |
+| registry integrity (sha512) | `fzElyeDV9uDKmmcIg0uOi7d+unTVS2vXd/mwdA9fbyEAVPDKsKhaj8BAhUVmDZ8v/RbP3SuOs7eNgeGIJ503tw==` (recomputed from the file: matches) |
+| registry shasum (sha1) | `e72e99c1529c65a6b6e40d63cfe034032fd7d737` |
 
-The base hashes are recorded in each patch's README. The round-trip proves the diffs
-describe this exact package and that they reverse cleanly; it does not prove they apply
-to a pristine 0.6.7 tarball, which remains untested until somebody runs them against one.
+Extracted to a scratch directory, the five files the patches touch hash to:
+
+| file | 0.6.7 base, sha256 |
+|---|---|
+| `mcp/server.mjs` | `CF8F5A96C70D5E0D600A45517185706FCCB372D39A1F8841D2D8454F5A941593` |
+| `mcp/settings-schema.mjs` | `F2A80C6E89F6C341F4975CDC9A5F2E4C8996E12E928BDCE7F6C84B7D29973DD8` |
+| `mcp/dsh-plugin.mjs` | `7B2E2F5895BC185D2CADC241A36989200C83C32E3DA55993C3DD874B65F66826` |
+| `mcp/visual-controls.mjs` | `46B2F178C1717BBD53A7689EEAF0FAC20DBD169CE55EAE01CF561F8E757FDCA4` |
+| `scripts/windows-uia.ps1` | `357CB0048F991986422520C71FCE0F9602A865E6D11E5BE7133B642E4BCB4C2D` |
+
+Applying in order 03a → 03b → 02 → 01 → 04 to that extracted tree:
+
+| step | file | sha256 after the step |
+|---|---|---|
+| 03a | `mcp/visual-controls.mjs` | `E4E167DE977E434F62CD33D6A2FB06F04F454DC12436CCE9ECF856CBE5305EE0` |
+| 03b | `scripts/windows-uia.ps1` | `3D50D6D706928BD85D5C7ECFBCCB11D483F299746806F28B231C8FBBD702EC01` |
+| 02 | `mcp/server.mjs` | `66162685A44B22579CC74FF8FDAC6089ABBA40B59BDA61CCB1813DD1353CCC15` |
+| 02 | `mcp/settings-schema.mjs` | `BD2EF8FC2F8D92FC67FB7D6D29FA17E38853D580B8D56CDC6AB03387112457B3` |
+| 01 | `scripts/windows-uia.ps1` | `EFFBC5581F552174C68002E923B7D080084689648D33C0629286D8E5E0A8EBCE` |
+| 01 | `mcp/server.mjs` | `B90206BC31F7F71D8BE3A695044173822394E8DA018461303F3186D65AC31204` |
+| 04 | `mcp/dsh-plugin.mjs` | `9F97C0866FC6F0F90789C8CDD3D910798BA9AC0A5D61DB4447D28E13FC4AF573` |
+
+Then reversed in the opposite order (04, 01, 02, 03b, 03a) the five files return **byte for
+byte** to the base hashes above: `git status` in the scratch tree is clean afterwards.
+
+Refusals were tested too: re-applying an already applied diff fails (`git apply --check`
+non-zero), and because every hunk carries version-specific context, a different base or a
+newer 0.6.x does not apply. That is the intended failure, not a defect.
+
+**Windows line endings.** Apply with `git -c core.autocrlf=false apply -p1 <diff>`. With
+`core.autocrlf=true`, `git apply` writes CRLF into the touched files and every hash above
+stops matching even though the change is textually right. The tarball's files are LF,
+including the PowerShell script.
+
+**Synthetic tests.** `02/test/visual-fallback.test.mjs` — 9/9. `03/test-visual-controls.mjs`
+— 9/9 synthetic scenarios (unchanged frame, change outside the region, repaint inside it,
+moved window, occluded window, foreign pid, expired id). `01/tests/keyboard.test.mjs` — the
+two deterministic assertions pass; its third case drives a real Notepad window and needs a
+live desktop.
+
+**What this does not prove.** Applying cleanly and passing synthetic tests is not functional
+acceptance on a live DSH: the patched plugin was not run against a real session here, and
+the runtime keyboard case is documented below as environment-dependent.

@@ -39,13 +39,31 @@ First public release of the tool, its fixture suite and the research it came fro
 
 ## Verification before the first release (not yet published)
 
+- 65 automated checks pass on Node 22.15 and 24.x: unit and fixture tests, the selftest,
+  schema validation, rendered-output payloads, compaction-budget parsing and the CLI.
 - All eight subcommands, `--json`, `--md` and a foreign working directory were exercised on
   the synthetic fixtures.
-- `npm pack --dry-run` lists 17 files (42.9 kB packed); the tarball installs into an empty
-  directory and the installed CLI runs on the fixtures.
+- `npm pack` produces 19 files (45.5 kB packed); the tarball installs into an empty directory
+  and the installed CLI runs on the fixtures.
 - The standalone meter and the internal one produce identical timing and token metrics on
   six historical sessions; the four remaining differences are presentation only and are
   listed in `docs/meter.md`.
-- The four patches in `patches/` reverse and re-apply on the installed 0.6.7 tree and
-  reproduce it byte for byte (see `patches/README.md`); a pristine tarball was not tested.
-- `check-export` and `privacy-history` both report clean on the single-commit history.
+- Four patches were verified against the pristine `dsh-computer-use-win@0.6.7` tarball from
+  the npm registry (sha256 `2C4DA54C…C09DD`, registry integrity recomputed and equal): they
+  apply in the documented order 03 → 02 → 01 (04 independent), every intermediate result
+  matches its recorded hash, the reverse order restores all five files byte for byte, and a
+  second application or a foreign base is refused. Details in `patches/README.md`.
+- The synthetic patch tests pass (visual-fallback 9/9, visual-controls 9/9). The keyboard
+  suite's live Notepad case is environment-dependent: `verifyValue` is best-effort and its
+  absence is not a success. That case is reported as unverified, not as passed.
+- `check-export` and `privacy-history` both report clean across the working tree, every
+  commit reachable from `main`, and the files the npm package would publish.
+
+### Corrected after the audit
+
+- `research/03`: the Native arm's median for task B is 9.0 (runs 10 and 8), not the 8.0 an
+  earlier internal summary printed. Both the original "half a point worse" and the later
+  "8.0" were wrong; the honest statement is 1.5 rubric points apart at n = 2.
+- `research/02`: added the three Off/Low pilot probes that actually ran, labelled as
+  unbalanced single runs.
+

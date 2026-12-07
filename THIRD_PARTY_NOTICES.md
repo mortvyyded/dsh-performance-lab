@@ -8,7 +8,7 @@ redistribute any part of DeepSeek Harness, of the Computer Use plugin, or of any
 | material | licence |
 |---|---|
 | our code (`bin/`, `src/`, `tests/`, `fixtures/`, `scripts/`, `schema/`) and our own code in `patches/` | MIT, `LICENSE`, © 2026 mortvyyded |
-| our written studies and guides (`research/`, `guides/`, `docs/`) | CC BY 4.0, `LICENSE-docs`, © 2026 mortvyyded |
+| our written studies and guides (`research/`, `guides/`, `docs/`) | CC BY 4.0, `LICENSE-DOCS`, © 2026 mortvyyded |
 | everything listed below | unchanged upstream licences — not relicensed here |
 
 A third-party licence below never extends to our code, and our licences never extend to

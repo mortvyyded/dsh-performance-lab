@@ -8,4 +8,4 @@ came out of a real mistake, not a theory.
 - [03 — Context is not speed](03-context-is-not-speed.md)
 - [04 — Reading an `ab` report](04-reading-an-ab-report.md)
 
-Licence: CC BY 4.0 — see [LICENSE-docs](../LICENSE-docs).
+Licence: CC BY 4.0 — see [LICENSE-DOCS](../LICENSE-DOCS).

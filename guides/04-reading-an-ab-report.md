@@ -37,4 +37,4 @@ stalled, not from the change.
 container, container 1.5 rubric points worse; two sessions per arm, so preliminary."
 Everything shorter than that is likely to mislead.
 
-Licence: CC BY 4.0 — see [LICENSE-docs](../LICENSE-docs).
+Licence: CC BY 4.0 — see [LICENSE-DOCS](../LICENSE-DOCS).

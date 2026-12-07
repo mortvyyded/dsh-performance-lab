@@ -42,4 +42,4 @@ fixtures demonstrate the meter, while the studies need real session logs from a 
 that ran the harness. The benchmarks in `../benchmarks/tasks` are the reproducible
 counterpart and none of them has been run yet.
 
-Licence: CC BY 4.0 — see [LICENSE-docs](../LICENSE-docs).
+Licence: CC BY 4.0 — see [LICENSE-DOCS](../LICENSE-DOCS).

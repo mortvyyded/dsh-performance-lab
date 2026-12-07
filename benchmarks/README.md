@@ -55,4 +55,4 @@ elsewhere; they are historical and must never be attached to T1–T4 as if they 
 produced by these tasks.
 
 Licence: CC BY 4.0 for this document; the task prompts and protocols are meant to be
-copied into a run as they are — see [LICENSE-docs](../LICENSE-docs).
+copied into a run as they are — see [LICENSE-DOCS](../LICENSE-DOCS).

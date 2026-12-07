@@ -33,4 +33,4 @@ and the hand arithmetic disagree, one of them is wrong and a human has to decide
 Keep it out of the repository. Run the meter on it locally, quote aggregates in a note,
 and if a case is worth keeping, reduce it to intervals and add it to the generator.
 
-Licence: CC BY 4.0 — see [LICENSE-docs](../LICENSE-docs).
+Licence: CC BY 4.0 — see [LICENSE-DOCS](../LICENSE-DOCS).

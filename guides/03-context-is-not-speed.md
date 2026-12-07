@@ -28,4 +28,4 @@ second change operates on an already reduced base and adds catalogue text of its
 Never sum percentages of independent changes. Measure the combined state, or report the
 parts separately and say that they are parts.
 
-Licence: CC BY 4.0 — see [LICENSE-docs](../LICENSE-docs).
+Licence: CC BY 4.0 — see [LICENSE-DOCS](../LICENSE-DOCS).

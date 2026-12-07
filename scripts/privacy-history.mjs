@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
-const root = 'C:/Users/mr_di/Desktop/workspace/dsh-performance-lab';
+// Run from anywhere: `node scripts/privacy-history.mjs [repo-root]`.
+const root = process.argv[2] ?? process.cwd();
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
 
 const RULES = [
@@ -19,11 +20,17 @@ const RULES = [
   // The copyright holder's public handle is part of the licence, not a secret.
 ];
 
+// Addresses in reserved domains cannot reach a real person: CI placeholders and
+// the GitHub noreply form are not a leak.
+const PLACEHOLDER_EMAIL = /@(?:[A-Za-z0-9.-]+\.(?:invalid|example)|users\.noreply\.github\.com)$/i;
+
 function scan(label, text) {
   const hits = [];
   for (const [name, re] of RULES) {
     const m = text.match(re);
-    if (m) hits.push(`${label}: ${name} -> ${JSON.stringify(m[0]).slice(0, 60)}`);
+    if (!m) continue;
+    if (name === 'email' && PLACEHOLDER_EMAIL.test(m[0])) continue;
+    hits.push(`${label}: ${name} -> ${JSON.stringify(m[0]).slice(0, 60)}`);
   }
   return hits;
 }
@@ -61,7 +68,7 @@ for (const file of packed) {
 // Files that exist to name the forbidden patterns, plus the licence files that carry
 // the copyright holder's public handle on purpose.
 const allowed = (line) =>
-  /docs\/privacy\.md|scripts\/check-export\.mjs|scripts\/privacy-history\.mjs|tests\/fixtures\.test\.mjs|(?:^|\s|\/)LICENSE(?:\s|$)|\/LICENSE-docs|LICENSE-docs$/.test(
+  /docs\/privacy\.md|scripts\/check-export\.mjs|scripts\/privacy-history\.mjs|tests\/fixtures\.test\.mjs|(?:^|\s|\/)LICENSE(?:\s|$)|\/LICENSE-DOCS|LICENSE-DOCS$/.test(
     line,
   );
 problems = problems.filter((line) => !allowed(line));

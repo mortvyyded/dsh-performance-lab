@@ -32,4 +32,4 @@ not a per-call time. The reference sessions had 63 steps and 118 calls in one se
 For every quoted number: the command, the session, the window and the exclusions. A
 number without its window is a rumour.
 
-Licence: CC BY 4.0 — see [LICENSE-docs](../LICENSE-docs).
+Licence: CC BY 4.0 — see [LICENSE-DOCS](../LICENSE-DOCS).
