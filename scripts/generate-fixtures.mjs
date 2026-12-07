@@ -534,11 +534,23 @@ function generate() {
 
 const generated = generate();
 const check = process.argv.includes("--check");
+
+// A zstd frame is not a canonical encoding: Node 22.15 and 24.x link different
+// zlib builds and their output differs byte for byte while decoding to the same
+// log. The fixture contract is "the same log", so the compressed one is compared
+// after decompression, and the plain ones stay byte-identical.
+function sameContent(relative, target, buffer) {
+  if (!fs.existsSync(target)) return false;
+  const actual = fs.readFileSync(target);
+  if (!relative.endsWith(".zstd")) return actual.equals(buffer);
+  return zlib.zstdDecompressSync(actual).equals(zlib.zstdDecompressSync(buffer));
+}
+
 let drift = 0;
 for (const [relative, buffer] of generated) {
   const target = path.join(ROOT, relative);
   if (check) {
-    const same = fs.existsSync(target) && fs.readFileSync(target).equals(buffer);
+    const same = sameContent(relative, target, buffer);
     if (!same) {
       drift++;
       console.log(`drift ${relative}`);

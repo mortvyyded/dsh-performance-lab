@@ -99,9 +99,11 @@ for (const scenario of manifest.scenarios) {
   });
 }
 
-test("fixtures are byte-identical to what the generator produces", async () => {
+test("fixtures match the generator: plain files byte for byte, the compressed one decompressed", async () => {
   const { execFileSync } = await import("node:child_process");
-  // --check rewrites nothing and exits non-zero on drift.
+  // --check rewrites nothing and exits non-zero on drift. The .zstd fixture is
+  // compared decompressed on purpose: zstd output depends on the zlib build Node
+  // was linked with, so byte equality there would fail on a different Node minor.
   execFileSync(process.execPath, [path.join(ROOT, "scripts", "generate-fixtures.mjs"), "--check"], { stdio: "pipe" });
 });
 

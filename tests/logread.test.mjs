@@ -62,10 +62,14 @@ test("loadSession reports a session with no log file", () => {
 
 test("resolveSessionDir finds a directory by name prefix, newest wins", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-meter-root-"));
-  for (const name of ["abc111-aaaa", "abc222-bbbb", "zzz999-cccc"]) {
+  // Explicit mtimes: two directories created in the same millisecond tie on mtime,
+  // and a fast CI filesystem does exactly that.
+  const stamps = { "abc111-aaaa": 1_700_000_000, "abc222-bbbb": 1_700_000_100, "zzz999-cccc": 1_700_000_050 };
+  for (const [name, seconds] of Object.entries(stamps)) {
     const dir = path.join(root, name);
     fs.mkdirSync(dir);
     fs.writeFileSync(path.join(dir, "session.v4.jsonl"), "", "utf8");
+    fs.utimesSync(dir, seconds, seconds);
   }
   const found = resolveSessionDir("abc", root);
   assert.equal(path.basename(found), "abc222-bbbb");
