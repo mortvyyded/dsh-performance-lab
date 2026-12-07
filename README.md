@@ -1,5 +1,7 @@
 # dsh-meter
 
+[![CI](https://github.com/mortvyyded/dsh-performance-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/mortvyyded/dsh-performance-lab/actions/workflows/ci.yml)
+
 One command that answers "where did the time and the context go?" for a DeepSeek
 Harness session, from the session log alone.
 

@@ -1,5 +1,7 @@
 # dsh-meter (по-русски)
 
+[![CI](https://github.com/mortvyyded/dsh-performance-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/mortvyyded/dsh-performance-lab/actions/workflows/ci.yml)
+
 `dsh-meter` — один инструмент, который по журналу сессии DeepSeek Harness
 (`session.v*.jsonl`, обычному или `.zstd`) отвечает на вопрос «куда ушло время и
 куда ушёл контекст»: сколько времени было внутри шагов модели, внутри инструментов
