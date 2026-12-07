@@ -84,9 +84,12 @@ Applying in order 03a → 03b → 02 → 01 → 04 to that extracted tree:
 Then reversed in the opposite order (04, 01, 02, 03b, 03a) the five files return **byte for
 byte** to the base hashes above: `git status` in the scratch tree is clean afterwards.
 
-Refusals were tested too: re-applying an already applied diff fails (`git apply --check`
-non-zero), and because every hunk carries version-specific context, a different base or a
-newer 0.6.x does not apply. That is the intended failure, not a defect.
+**Refusals, honestly stated.** Re-applying an already applied diff fails (`git apply --check`
+non-zero) — tested for 04. A modified base is a weaker story: `git apply` matches *context*,
+so a change inside a hunk is refused, while a change elsewhere in the file is applied anyway
+and can produce a silently different result. Our diffs carry no version guard. Check the base
+hashes (`SHA256SUMS.txt` for 03, the tables above for the rest) before applying, and treat any
+mismatch as a stop, not as a warning.
 
 **Windows line endings.** Apply with `git -c core.autocrlf=false apply -p1 <diff>`. With
 `core.autocrlf=true`, `git apply` writes CRLF into the touched files and every hash above

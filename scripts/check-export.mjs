@@ -32,7 +32,8 @@ const RULES = [
   { id: "api-key", pattern: /\b(?:sk-[A-Za-z0-9]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b/g, what: "an API key" },
   { id: "bearer", pattern: /\bBearer\s+[A-Za-z0-9._-]{20,}/g, what: "a bearer token" },
   { id: "private-key", pattern: /-----BEGIN [A-Z ]*PRIVATE KEY-----/g, what: "a private key" },
-  { id: "email", pattern: /[\w.+-]+@[\w-]+\.[\w.]{2,}/g, what: "an email address", allow: ["noreply@github.com"] },
+  // A hostname with an alphabetic top-level domain: "pkg@0.6.7" is a version, not an address.
+  { id: "email", pattern: /[\w.+-]+@(?:[\w-]+\.)+[A-Za-z]{2,}\b/g, what: "an email address", allow: ["noreply@github.com"] },
   { id: "person-name", pattern: /\b(?:Andrei|Dima|Дима|Андрей)\b/g, what: "a person's name" },
 ];
 
