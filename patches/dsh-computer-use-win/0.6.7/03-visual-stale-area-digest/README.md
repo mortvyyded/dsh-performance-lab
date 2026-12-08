@@ -1,11 +1,13 @@
 # 03 — strict Visual Stale for cached element ids
 
-> **UPSTREAM FIX AVAILABLE IN 0.6.8 — ROBLOX STUDIO RETEST PENDING.**
+> **HISTORICAL — FOR 0.6.7 ONLY. UPSTREAM FIX CONFIRMED IN 0.6.8 BY A LIVE ROBLOX STUDIO RETEST.**
 > The problem below was reported as [issue #124](https://github.com/Yu-tao-Li/dsh-computer-use-win/issues/124)
 > and the maintainer shipped their own fix in
-> [v0.6.8](https://github.com/Yu-tao-Li/dsh-computer-use-win/releases/tag/v0.6.8). Do not apply
-> this diff to 0.6.8. What 0.6.8 does, as far as this repository can honestly say, is described
-> under [Upstream](#upstream); the diff below stays as the 0.6.7 record.
+> [v0.6.8](https://github.com/Yu-tao-Li/dsh-computer-use-win/releases/tag/v0.6.8). On 2026-12-08 that
+> fix was retested here, unpatched, in Roblox Studio: [retest record](../../../../docs/verification/wcu-0.6.8-live-retest.md).
+> **Do not apply this diff to 0.6.8** — its context no longer matches and the check it adds is already
+> there. What 0.6.8 does, as far as this repository can honestly say, is described under
+> [Upstream](#upstream); the diff below stays as the 0.6.7 record.
 
 Applies to `dsh-computer-use-win` **0.6.7**. Apply **first** (see the [index](../../../README.md)).
 
@@ -94,7 +96,8 @@ cp scripts/windows-uia.ps1.orig scripts/windows-uia.ps1
 
 ## Upstream
 
-Status: **UPSTREAM FIX AVAILABLE IN 0.6.8 — ROBLOX STUDIO RETEST PENDING.**
+Status: **UPSTREAM FIX CONFIRMED IN A LIVE ROBLOX STUDIO RETEST** (2026-12-08, 0.6.8 as published,
+no local patches). Full record: [retest of 0.6.8](../../../../docs/verification/wcu-0.6.8-live-retest.md).
 
 Facts, kept separate from claims:
 
@@ -109,12 +112,23 @@ Facts, kept separate from claims:
 - **What 0.6.8 does, per the upstream notes.** The fast path on the full-image hash stays;
   when that hash changes, the gate compares the exact pixels of the target element with a
   6 px margin, and the safety checks the gate enforces are preserved.
-- **Confirmed by the maintainer in their own test environment**, credited to `@mortvyyded`
-  in the 0.6.8 release notes.
-- **Not confirmed here.** No independent retest in Roblox Studio has been run against 0.6.8;
-  this repository's Windows host was not updated, and no new computer-use research was done
-  for this release.
+- **Retested here on 2026-12-08.** Roblox Studio, Edit mode, Windows 11, unmodified 0.6.8 tarball
+  (`sha256 F1A812EC…`), driven over stdio with isolated state. A repainted target element was refused
+  at 33.9 s (same window handle and rectangle, inside the 120 s lifetime); a frame that changed
+  elsewhere left the id valid; geometry changes, occlusion by a raised window and an expired id were
+  refused. The changed-viewport case was first recorded as NOT VERIFIED because its control frame
+  postdated the click; it was rerun with the control frame taken between the change and the click
+  (full frame 61 % different, target region identical, id accepted 33.1 s after the observation) and
+  passes on that evidence. All eight scenarios now carry evidence.
+- **Boundaries of that retest.** Frames were captured with `screen-region`; the `PrintWindow` path,
+  other applications, HiDPI and multi-monitor negative coordinates were not exercised. Two refusal
+  messages exist: the region gate says `its image, position or controls changed`, while the
+  foreground-dispatch path refuses in `scripts/windows-uia.ps1` with `the window or icon changed`.
+  Causes were separated by the scenario design and by frames, not by the message. An accepted id also
+  does not prove the application acted: in the rerun the click was accepted and the ribbon did not
+  switch tabs.
 
 Consequences for a reader: the diff below is the historical record for 0.6.7 — apply it to
-0.6.7 only. If you run 0.6.8, you already have an upstream fix and need nothing from here.
+0.6.7 only. **It does not apply to 0.6.8**: the context of both hunks is gone, and the region check
+it introduces is already implemented upstream. If you run 0.6.8, you need nothing from here.
 

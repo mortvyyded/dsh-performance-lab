@@ -188,13 +188,19 @@ What is true about the shipped fix:
 - 0.6.8 keeps the fast path on the full-image hash, and when that hash changes it compares
   the exact pixels of the target element with a 6 px margin;
 - the safety checks the freshness gate enforces are preserved;
-- the maintainer reports it working in their own test environment;
-- an independent retest in Roblox Studio has **not** been done here.
+- the fix was **retested here on 2026-12-08** in Roblox Studio against 0.6.8 exactly as published,
+  with no local patches: a repainted target element is refused, a frame that changed elsewhere does
+  not invalidate an id by itself, and geometry changes, occlusion by a raised window and an expired
+  id are refused — see the [retest record](docs/verification/wcu-0.6.8-live-retest.md);
+- that retest covers the `screen-region` capture path only. `PrintWindow`, other applications and
+  other display scales were not exercised. The changed-viewport scenario was rerun with a control
+  frame taken between the change and the click, and passed on that evidence; it also showed that an
+  accepted id does not mean the application acted.
 
 This is not a claim that 0.6.8 contains this repository's code or an identical
 implementation. The shipped fix is the maintainer's; the patch in
-`patches/dsh-computer-use-win/0.6.7/` stays as the historical 0.6.7 record and is not
-applied to 0.6.8.
+`patches/dsh-computer-use-win/0.6.7/` stays as the historical 0.6.7 record and does not apply
+to 0.6.8 — its context is gone and the check it adds is already upstream.
 
 ## An unofficial project
 
