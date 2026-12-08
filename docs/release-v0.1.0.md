@@ -63,8 +63,9 @@ shipped upstream, and the 0.6.7 diffs are not applied to 0.6.8.
 
 > **Superseded 2026-12-08.** The retest has since been carried out: see
 > [the retest record](verification/wcu-0.6.8-live-retest.md). The status of patch 03 is now
-> "upstream fix confirmed"; this page is kept as the text that was prepared for the v0.1.0
-> announcement and is not rewritten retroactively.
+> **`UPSTREAM_FIXED` — MCP VERIFIED, E2E PARTIAL**: invalidation was verified against 0.6.8, delivery
+> only partially (a click the gate accepted in one scenario did not switch the tab). This page is kept
+> as the text that was prepared for the v0.1.0 announcement and is not rewritten retroactively.
 
 **Install** (there is no npm release yet; this is a checkout):
 

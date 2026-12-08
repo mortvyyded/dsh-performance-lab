@@ -9,7 +9,7 @@ inside it is not ours to redistribute.
 |---|---|---|---|---|
 | 01 | [keyboard chords and `verifyValue`](dsh-computer-use-win/0.6.7/01-keyboard-and-verifyvalue/) | `scripts/windows-uia.ps1`, `mcp/server.mjs` | `Ctrl+A/C/V/Z` failed under a non-Latin keyboard layout; `type_text` reported `sent` when the field was empty | two reproducible bugs — a good PR |
 | 02 | [explicit OmniParser mode](dsh-computer-use-win/0.6.7/02-omniparser-explicit-mode/) | `mcp/server.mjs`, `mcp/settings-schema.mjs`, new `mcp/visual-fallback.mjs` | the fallback loaded local vision models on every miss (20–55 s cold, 3.4–3.7 GB VRAM) even when the caller did not ask for vision | a feature request, not a bug |
-| 03 | [strict Visual Stale](dsh-computer-use-win/0.6.7/03-visual-stale-area-digest/) | `mcp/visual-controls.mjs`, `scripts/windows-uia.ps1` | any pixel change anywhere invalidated cached element ids, even outside `visualRegion` | **UPSTREAM FIX CONFIRMED IN A LIVE ROBLOX STUDIO RETEST** of 0.6.8 ([record](../docs/verification/wcu-0.6.8-live-retest.md), issue [#124](https://github.com/Yu-tao-Li/dsh-computer-use-win/issues/124)) |
+| 03 | [strict Visual Stale](dsh-computer-use-win/0.6.7/03-visual-stale-area-digest/) | `mcp/visual-controls.mjs`, `scripts/windows-uia.ps1` | any pixel change anywhere invalidated cached element ids, even outside `visualRegion` | **`UPSTREAM_FIXED` — MCP VERIFIED, E2E PARTIAL** in 0.6.8 ([record](../docs/verification/wcu-0.6.8-live-retest.md), issue [#124](https://github.com/Yu-tao-Li/dsh-computer-use-win/issues/124)) |
 | 04 | [MCP tool on-demand](dsh-computer-use-win/0.6.7/04-mcp-tool-on-demand/) | `mcp/dsh-plugin.mjs` | the plugin never passed `toolLoading` through, so all 14 desktop tools sat in every prompt (16 030 chars) | a good PR: the host already supports the option |
 
 ## Upstream
@@ -20,21 +20,26 @@ on 0.6.7), and the maintainer shipped their own fix in
 [v0.6.8](https://github.com/Yu-tao-Li/dsh-computer-use-win/releases/tag/v0.6.8), with a
 thank-you to `@mortvyyded` in the release notes.
 
-- Status: **UPSTREAM FIX CONFIRMED IN A LIVE ROBLOX STUDIO RETEST** on 2026-12-08, with 0.6.8
-  exactly as published and no local patches — see
-  [the retest record](../docs/verification/wcu-0.6.8-live-retest.md).
+- Status: **`UPSTREAM_FIXED` — MCP VERIFIED, E2E PARTIAL**, retested 2026-12-08 with 0.6.8 exactly as
+  published and no local patches — see
+  [the retest record](../docs/verification/wcu-0.6.8-live-retest.md). `UPSTREAM_FIXED`: the area-digest
+  check is upstream's own. MCP VERIFIED: exercised on frames taken before the click, the check refuses a
+  repainted target and accepts a change elsewhere. E2E PARTIAL: the click it accepted in the rerun did
+  not switch the ribbon tab, and the foreground dispatch of the same id was refused by a second guard.
 - 0.6.8 keeps the fast path on the full-image hash; when that hash changes it compares the
   exact pixels of the target element with a 6 px margin, and the safety checks of the
   freshness gate are preserved.
-- What the retest showed: a repainted target element is refused, a frame that changed elsewhere
-  before the click does not invalidate an id by itself, and geometry changes, occlusion by a raised
-  window and an expired id are refused. All eight scenarios now carry that kind of evidence; the one
-  that was first recorded as NOT VERIFIED (a changed viewport with an unchanged target) was rerun
-  with a control frame taken between the change and the click, and passed.
+- What the eight scenarios cover, without inflating it: 1 and 2 show that an element can be
+  identified; 4, 5, 6 and 7 each break one precondition — pixels, geometry, occlusion, lifetime — and
+  show a refusal; 8 shows recovery after a refusal; 3 asks the patch's own question, whether a change
+  *elsewhere* passes the gate. It does: the frame moved 61 % outside the target, the target region
+  stayed identical and the earlier id was accepted 33.1 s later. That is why the invalidation half is
+  verified. It is not eight tests of invalidation, and the delivery half of 3 failed.
 - What it did not cover: the `PrintWindow` capture path, other applications and other display
   scales. The reference case was captured with `screen-region`. Nor does it show that an accepted id
   means the application acted: in the rerun the click was accepted and Studio's ribbon did not
-  switch tabs (`verified: false`).
+  switch tabs (`verified: false`), while a fresh id in scenario 8 did switch it — a difference the
+  retest does not explain and does not generalise from.
 - The fix in 0.6.8 is the maintainer's implementation, not a copy of these diffs. Do not
   apply the 0.6.7 patches to 0.6.8 — the Visual Stale diff no longer has context to apply
   against, and its `visual-controls.mjs` hunk would duplicate a check that is already there.

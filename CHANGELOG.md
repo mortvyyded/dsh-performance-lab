@@ -9,19 +9,30 @@ Documentation only. No code, no metric definitions, no fixtures changed.
 
 ### Changed
 
-- Patch 03 (strict Visual Stale) is now recorded as **confirmed upstream in 0.6.8 by an
-  independent live retest** in Roblox Studio, instead of "retest pending". The 0.6.7 diff stays
-  as the historical record and is marked as not applicable to 0.6.8. The retest, its numbers and
-  its limits are in [`docs/verification/wcu-0.6.8-live-retest.md`](docs/verification/wcu-0.6.8-live-retest.md).
+- Patch 03 (strict Visual Stale) is now recorded as **`UPSTREAM_FIXED` — MCP VERIFIED, E2E PARTIAL**
+  after an independent live retest of 0.6.8 in Roblox Studio, instead of "retest pending". Upstream
+  ships its own area-digest check; that check was exercised and does its job at the MCP level; the click
+  it accepted in the changed-viewport scenario did not switch the ribbon tab, so end-to-end delivery is
+  only partially confirmed. The 0.6.7 diff stays as the historical record and is marked as not
+  applicable to 0.6.8. The retest, its numbers and its limits are in
+  [`docs/verification/wcu-0.6.8-live-retest.md`](docs/verification/wcu-0.6.8-live-retest.md).
+- Final correction pass over the WCU-068 documents: scenario 3 is recorded as **PARTIAL** (invalidation
+  PASS, delivery FAIL) and the matrix as **7 PASS + 1 PARTIAL**; the ASCII statement "all eight
+  scenarios carry invalidation evidence" is replaced by what each scenario actually tests; the SHA-256
+  table for the 0.6.8 files was recomputed from the tarball and corrected — it had been shifted by one
+  row and named `mcp/desktop.mjs`, a file the package does not contain; the measured 1280 px limit of
+  `windowPixels` is now kept apart from the unconfirmed hypothesis about the plugin's internal analysis
+  buffer.
 - Patch statuses for 01 (`keyboard`/`verifyValue` — still `PARTIALLY_FIXED`), 02 and 04 are
   unchanged; this release adds no new claim about them.
 
 ### Added
 
 - [`docs/verification/wcu-0.6.8-live-retest.md`](docs/verification/wcu-0.6.8-live-retest.md):
-  what was tested, the eight-scenario matrix (all eight now carry invalidation evidence), frame and
-  region measurements, and the boundaries of the check (`screen-region` capture tested, `PrintWindow`
-  not; a captured frame wider than 1280 px falls back to the whole-frame comparison).
+  what was tested, the eight-scenario matrix (7 PASS + 1 PARTIAL — identification, four refusal causes,
+  recovery, and one mixed invalidation/delivery case), frame and region measurements, and the
+  boundaries of the check (`screen-region` capture tested, `PrintWindow` not; a captured frame wider
+  than 1280 px falls back to the whole-frame comparison).
 - [`docs/drafts/wcu-issue-124-reply.md`](docs/drafts/wcu-issue-124-reply.md): a prepared,
   **unposted** reply to issue #124, kept in the repository so the wording can be reviewed
   before anything goes to GitHub.

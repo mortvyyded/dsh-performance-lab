@@ -10,6 +10,17 @@ what it does not show. It is the retest that
 [`patches/…/03-visual-stale-area-digest`](../../patches/dsh-computer-use-win/0.6.7/03-visual-stale-area-digest/README.md)
 was waiting for.
 
+**Status against patch 03: `UPSTREAM_FIXED` — MCP `VERIFIED`, end-to-end `PARTIAL`.**
+
+- `UPSTREAM_FIXED` — 0.6.8 ships the area-digest invalidation itself; nothing from this repository is
+  needed on 0.6.8.
+- MCP `VERIFIED` — the freshness gate at the MCP level was exercised on frames taken before the click:
+  a repainted target is refused, a change elsewhere does not invalidate the id, geometry, occlusion and
+  lifetime still refuse.
+- End-to-end `PARTIAL` — the click that the gate accepted in scenario 3 never switched the ribbon tab,
+  so "the id was accepted" does not mean "the application acted". That half of the scenario is not
+  confirmed, and the foreground dispatch of the same id was refused by a different guard.
+
 ## What was tested, exactly
 
 | item | value |
@@ -54,7 +65,7 @@ the `printwindow` path of the gate was not the subject of any scenario.
 |---|---|---|---|
 | 1 | visual id of the `Home` ribbon tab | **PASS** | `name: "Home"`, box 2504,152 81×24; `element_info` by that id returned the same element |
 | 2 | visual id of the `Model` ribbon tab | **PASS** | `name: "model"`, box 2841,152 80×24 |
-| 3 | frame changes outside the target, target unchanged, old id still valid | **PASS** | the frame changed on 61 % of its pixels *before* the click while the target region stayed identical, and the original id was accepted 33.1 s after the observation — see below |
+| 3 | frame changes outside the target, target unchanged, old id still valid | **PARTIAL** | invalidation PASS: the frame changed on 61 % of its pixels *before* the click while the target region stayed identical, and the original id was accepted 33.1 s after the observation. Delivery FAIL in this run: frame C is byte-identical to B, the tab never switched, and `dispatch: "foreground"` was refused — see below |
 | 4 | pixels of the target element change | **PASS** | refused with `WCU_VISUAL_STALE` 33.9 s after the observation |
 | 5 | window geometry changed | **PASS** | resize 1936×1096 → 1816×1096, refused |
 | 6 | target area covered by another window | **PASS** | Notepad raised over the tab, refused; with the overlay *behind* Studio the same id was accepted |
@@ -70,7 +81,7 @@ WCU_VISUAL_STALE: observe the window again; its image, position or controls chan
 The gate does not say *why* it refused. In every case the cause was established by the scenario
 design and by frames taken before and after, not read from the message.
 
-### Scenario 3 — a change outside the target does not invalidate the id
+### Scenario 3 — a change outside the target does not invalidate the id (MCP `VERIFIED`, end-to-end `PARTIAL`)
 
 The first attempt could not answer this, because its only "after" frame postdated the click (kept
 below as a record). The scenario was repeated with a control frame taken *between* the change and
@@ -101,18 +112,33 @@ changed, the target region had not, and nothing else moved. With a changed frame
 did.
 
 **What the click then did, and did not do.** Frame C is byte-identical to frame B, so the `Avatar`
-tab never became active: the click was accepted and dispatched, but Studio's ribbon does not act on a
-background `PostMessage`. The same id with `dispatch: "foreground"` was refused by a *different*
-guard with a different message — `WCU_VISUAL_STALE: the window or icon changed.`, raised in
-`scripts/windows-uia.ps1` — which re-validates the element itself rather than the region. What this
-scenario proves is therefore invalidation, not delivery: an id whose surroundings changed is still
-accepted, and the tool still reports `verified: false` because it cannot know whether the application
-acted.
+tab never became active, even though the click was accepted and dispatched (`method: postmessage`,
+`verified: false`). In this run Studio's ribbon did not react to that background dispatch; the same id
+sent with `dispatch: "foreground"` was refused before dispatch by a *different* guard with a different
+message — `WCU_VISUAL_STALE: the window or icon changed.`, raised in `scripts/windows-uia.ps1` — which
+re-validates the element itself rather than the region.
 
-**Frame width.** `windowPixels` refuses PNGs wider than 1280 px, and `resolve` then falls back to the
-whole-frame comparison, which refuses any change at all. The plugin's own analysis capture is
-evidently no wider than 1280 px — the earlier pass whose delivered frames are 1600 px wide was
-accepted as well — but that is an inference from behaviour, not a measurement of the internal buffer.
+This is not a statement that background dispatch never works. In scenario 8 a fresh id dispatched the
+same way did land and `Model` became the active tab, and the earlier pass of this very scenario saw the
+tab change too. Why the click did not land here was **not established**: candidates are the tab switch
+being applied only on a foreground message, or the ribbon ignoring a message sent while the window was
+not focused. What the rerun therefore proves is invalidation, not delivery: an id whose surroundings
+changed is still accepted, the gate does its job, and the tool still reports `verified: false` because
+it cannot know whether the application acted.
+
+**Frame width — what is measured, and what is only inferred.**
+
+Established by measurement: `windowPixels` in `mcp/visual-controls.mjs` refuses a PNG wider than
+1280 px, and `resolve` then falls back to the whole-frame comparison, which refuses any change at all.
+That is code reading plus a measured frame width — in the first pass the delivered frame is 1600 px
+wide, so the region branch cannot have run there. (The retest itself captured at 1280 px, which is why
+`regionDigest` was available for it.)
+
+Not established — hypothesis: that the plugin's own analysis capture is never wider than 1280 px, so
+the limit is never hit in ordinary use. The evidence is indirect and this retest cannot settle it. In the
+first pass the delivered frames are 1600 px wide and the id was accepted, but no frame had changed before
+that click either, so the whole-frame path explains the acceptance and says nothing about the region
+branch. The internal buffer was not measured; this stays a hypothesis, not a finding.
 
 **First attempt, as it was recorded.**
 
@@ -180,14 +206,22 @@ selected in the place. The refusal was caused by the pixels of the target area.
 ## What this retest supports, and what it does not
 
 Supported: on 0.6.8 as published, an element id whose target pixels were repainted is refused, while
-a frame that changed elsewhere before the click does not invalidate an id; geometry changes,
-occlusion by a raised window, and an id older than its lifetime are all refused. All eight scenarios
-now have evidence of that kind.
+a frame that changed elsewhere before the click does not invalidate an id; geometry changes, occlusion
+by a raised window, and an id older than its lifetime are all refused. That is the status
+`UPSTREAM_FIXED` — MCP `VERIFIED`.
+
+The eight scenarios are not eight copies of one test. Two of them (1, 2) check that an element can be
+identified at all; four (4, 5, 6, 7) each break one precondition and check that the gate refuses when it
+is broken; one (8) checks recovery after a refusal; one (3) mixes the three questions — invalidation,
+acceptance and delivery — and is the only one that asks whether a change *elsewhere* passes the gate.
+Only 3 and 4 speak directly to the invalidation rule that patch 03 was about, and of those 3 is
+`PARTIAL`: invalidation and acceptance verified, delivery not.
 
 Not supported: that the 0.6.8 fix is this repository's code (it is the maintainer's own
 implementation), that every 0.6.7 gap is closed, or that the same holds under `PrintWindow`, on other
-applications or at other display scales. Nor that an accepted id means the application acted: the
-click in scenario 3 was accepted and did not switch the tab.
+applications or at other display scales. Nor that every scenario is an invalidation test, and nor that
+an accepted id means the application acted: the click in scenario 3 was accepted and did not switch
+the tab, while the background click in scenario 8 did — a difference this retest cannot explain.
 
 ## Artefacts
 

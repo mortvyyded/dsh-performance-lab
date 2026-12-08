@@ -1,6 +1,6 @@
 # 03 — strict Visual Stale for cached element ids
 
-> **HISTORICAL — FOR 0.6.7 ONLY. UPSTREAM FIX CONFIRMED IN 0.6.8 BY A LIVE ROBLOX STUDIO RETEST.**
+> **HISTORICAL — FOR 0.6.7 ONLY. `UPSTREAM_FIXED` — MCP VERIFIED, E2E PARTIAL (0.6.8).**
 > The problem below was reported as [issue #124](https://github.com/Yu-tao-Li/dsh-computer-use-win/issues/124)
 > and the maintainer shipped their own fix in
 > [v0.6.8](https://github.com/Yu-tao-Li/dsh-computer-use-win/releases/tag/v0.6.8). On 2026-12-08 that
@@ -44,8 +44,8 @@ threshold would trade a silent wrong click for a smaller number of snapshots, wh
 
 | file | change |
 |---|---|
-| `mcp/visual-controls.mjs` | new pure helpers + region branch in `resolve()` (`visual-controls.mjs.diff`, в‰€12 KB) |
-| `scripts/windows-uia.ps1` | one hunk in `Confirm-VisualPoint` (`windows-uia.ps1.diff`, в‰€3 KB) |
+| `mcp/visual-controls.mjs` | new pure helpers + region branch in `resolve()` (`visual-controls.mjs.diff`, ≈12 KB) |
+| `scripts/windows-uia.ps1` | one hunk in `Confirm-VisualPoint` (`windows-uia.ps1.diff`, ≈3 KB) |
 
 ## Hashes (SHA-256)
 
@@ -96,8 +96,10 @@ cp scripts/windows-uia.ps1.orig scripts/windows-uia.ps1
 
 ## Upstream
 
-Status: **UPSTREAM FIX CONFIRMED IN A LIVE ROBLOX STUDIO RETEST** (2026-12-08, 0.6.8 as published,
-no local patches). Full record: [retest of 0.6.8](../../../../docs/verification/wcu-0.6.8-live-retest.md).
+Status: **`UPSTREAM_FIXED` — MCP VERIFIED, E2E PARTIAL** (2026-12-08, 0.6.8 as published, no local
+patches). Upstream ships its own area-digest check; at the MCP level the check was exercised and does
+what it should; end-to-end delivery of an accepted click was not confirmed in the rerun. Full record:
+[retest of 0.6.8](../../../../docs/verification/wcu-0.6.8-live-retest.md).
 
 Facts, kept separate from claims:
 
@@ -118,15 +120,18 @@ Facts, kept separate from claims:
   elsewhere left the id valid; geometry changes, occlusion by a raised window and an expired id were
   refused. The changed-viewport case was first recorded as NOT VERIFIED because its control frame
   postdated the click; it was rerun with the control frame taken between the change and the click
-  (full frame 61 % different, target region identical, id accepted 33.1 s after the observation) and
-  passes on that evidence. All eight scenarios now carry evidence.
+  (full frame 61 % different, target region identical, id accepted 33.1 s after the observation). That
+  rerun verifies the **invalidation** half — hence MCP VERIFIED — but the click it accepted did not
+  switch the ribbon tab, and the same id under `dispatch: "foreground"` was refused by
+  `scripts/windows-uia.ps1`. Hence end-to-end PARTIAL, not PASS.
 - **Boundaries of that retest.** Frames were captured with `screen-region`; the `PrintWindow` path,
   other applications, HiDPI and multi-monitor negative coordinates were not exercised. Two refusal
   messages exist: the region gate says `its image, position or controls changed`, while the
   foreground-dispatch path refuses in `scripts/windows-uia.ps1` with `the window or icon changed`.
   Causes were separated by the scenario design and by frames, not by the message. An accepted id also
   does not prove the application acted: in the rerun the click was accepted and the ribbon did not
-  switch tabs.
+  switch tabs, while a fresh id clicked the same way in scenario 8 did switch it. The retest does not
+  explain that difference, and it says nothing about background dispatch in general.
 
 Consequences for a reader: the diff below is the historical record for 0.6.7 — apply it to
 0.6.7 only. **It does not apply to 0.6.8**: the context of both hunks is gone, and the region check
