@@ -89,22 +89,22 @@ published in [`schema/report.schema.json`](schema/report.schema.json).
 
 ## Quick start
 
-There is nothing to install and no package to fetch: the tool is a few ES modules and a
-CLI. Until the repository is published, clone it from wherever you got this copy.
+With Node.js 22.15 or later, you can try the CLI from the tagged release. The example
+uses a bundled synthetic log; no DeepSeek Harness installation or personal logs are needed.
 
 ```bash
-git clone <repository-url> dsh-performance-lab
+git clone --branch v0.1.1 --depth 1 https://github.com/mortvyyded/dsh-performance-lab.git
 cd dsh-performance-lab
 node --version            # 22.15 or newer: .zstd sessions need zlib.zstdDecompressSync
 node bin/dsh-meter.mjs contract          # the metric contract, as a table
 node bin/dsh-meter.mjs session fixtures/01-basic
-npm test                  # 65 checks on synthetic logs, no network, no DSH install
+npm test                  # run the test suite offline
 ```
 
 `npm test` runs the fixture suite against `fixtures/`, whose expected values are arithmetic
 done by hand, not by the meter, plus the CLI, schema and log-reader tests. The package can
 also be built and installed locally from a checkout (`npm pack` then
-`npm install ./dsh-meter-0.1.0.tgz` in an empty directory); there is no published npm
+`npm install ./dsh-meter-0.1.1.tgz` using the tarball from that checkout); there is no published npm
 release yet, so `npm install -g dsh-meter` does not work today and is not documented as a
 supported path.
 
