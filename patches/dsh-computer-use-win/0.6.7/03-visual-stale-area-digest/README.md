@@ -135,5 +135,7 @@ Facts, kept separate from claims:
 
 Consequences for a reader: the diff below is the historical record for 0.6.7 — apply it to
 0.6.7 only. **It does not apply to 0.6.8**: the context of both hunks is gone, and the region check
-it introduces is already implemented upstream. If you run 0.6.8, you need nothing from here.
+it introduces is already implemented upstream. If you run 0.6.8, this patch's check is not something
+you need to add. That statement is about this patch alone: patches 01, 02 and 04 are separate changes
+with their own statuses, and nothing here says 0.6.8 needs nothing at all.
 

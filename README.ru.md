@@ -43,7 +43,7 @@ node bin/dsh-meter.mjs contract
 |---|---|
 | формат журнала | `session.v4.jsonl` (обычный и `.zstd`), DeepSeek Harness 0.2.3-alpha.2, desktop, nightly, win-x64 |
 | Node на прогонах из `research/` | v26.13.0 |
-| ОС автора | Windows; Linux и macOS в CI-матрице есть, но в публичном репозитории ещё не прогонялись — считать непроверенными |
+| ОС автора | Windows; Linux и macOS прогонялись в публичном CI репозитория (ubuntu-latest и macos-latest, зелёные) |
 
 Изменение формата журнала в будущей версии Harness даст `unavailable` или падение
 схемы, а не молча неверное число: читатель считает неразобранные строки и печатает их.

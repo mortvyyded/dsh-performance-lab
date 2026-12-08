@@ -12,8 +12,14 @@ was waiting for.
 
 **Status against patch 03: `UPSTREAM_FIXED` — MCP `VERIFIED`, end-to-end `PARTIAL`.**
 
-- `UPSTREAM_FIXED` — 0.6.8 ships the area-digest invalidation itself; nothing from this repository is
-  needed on 0.6.8.
+The published report of this retest is the
+[comment in issue #124](https://github.com/Yu-tao-Li/dsh-computer-use-win/issues/124#issuecomment-7522565260),
+reproduced verbatim in [`wcu-0.6.8-issue-124-comment.md`](wcu-0.6.8-issue-124-comment.md). This page is
+the fuller record behind it.
+
+- `UPSTREAM_FIXED` — 0.6.8 ships the area-digest invalidation itself, so the patch 03 diff is not
+  needed on 0.6.8. The status covers patch 03 only: patches 01, 02 and 04 keep their own statuses, and
+  this record claims nothing about full 0.6.8 compatibility.
 - MCP `VERIFIED` — the freshness gate at the MCP level was exercised on frames taken before the click:
   a repainted target is refused, a change elsewhere does not invalidate the id, geometry, occlusion and
   lifetime still refuse.
@@ -72,14 +78,17 @@ the `printwindow` path of the gate was not the subject of any scenario.
 | 7 | id used past its lifetime | **PASS** | accepted at ~90 s, refused at 125 s and at 150 s |
 | 8 | new observation after a refusal | **PASS** | new id, the click landed, `Model` became the active tab |
 
-All refusals carry the same text:
+The refusals raised by the region gate carry the same text:
 
 ```
 WCU_VISUAL_STALE: observe the window again; its image, position or controls changed.
 ```
 
-The gate does not say *why* it refused. In every case the cause was established by the scenario
-design and by frames taken before and after, not read from the message.
+That single text belongs to this check only. It does not cover every refusal in these runs: the
+foreground dispatch of a visual id is refused earlier, in the file-level guard, with a different
+message (`WCU_VISUAL_STALE: the window or icon changed.`, scenario 3 below). The gate does not say
+*why* it refused. In every case the cause was established by the scenario design and by frames taken
+before and after, not read from the message.
 
 ### Scenario 3 — a change outside the target does not invalidate the id (MCP `VERIFIED`, end-to-end `PARTIAL`)
 
@@ -108,8 +117,15 @@ unmodified from the tarball into a throwaway Node process; nothing inside the pa
 
 Every precondition the scenario needs existed on disk before the click: the full-frame digest had
 changed, the target region had not, and nothing else moved. With a changed frame digest, `resolve` in
-`mcp/visual-controls.mjs` can accept the id only through its region comparison, and that is what it
-did.
+`mcp/visual-controls.mjs` can accept an existing id only through its region comparison, and the
+acceptance observed here is consistent with that path and with no other path in the code. The branch
+itself was not traced in a debugger: the argument is the code plus this scenario's result.
+
+Two pairs of frames are in play and they are not the same files. A and B above are the tester's own
+captures, taken before the click to show what changed on screen. The gate compared its own capture of
+the window, taken by the observation itself. Both measurements put the target box on the same tab and
+agree on handle, bounds and `imageScale`, but the passing region branch is inferred from the result,
+not read off an instrumentation log.
 
 **What the click then did, and did not do.** Frame C is byte-identical to frame B, so the `Avatar`
 tab never became active, even though the click was accepted and dispatched (`method: postmessage`,
@@ -126,19 +142,21 @@ not focused. What the rerun therefore proves is invalidation, not delivery: an i
 changed is still accepted, the gate does its job, and the tool still reports `verified: false` because
 it cannot know whether the application acted.
 
-**Frame width — what is measured, and what is only inferred.**
+**Frame width — what the code establishes, what is only inferred.**
 
-Established by measurement: `windowPixels` in `mcp/visual-controls.mjs` refuses a PNG wider than
-1280 px, and `resolve` then falls back to the whole-frame comparison, which refuses any change at all.
-That is code reading plus a measured frame width — in the first pass the delivered frame is 1600 px
-wide, so the region branch cannot have run there. (The retest itself captured at 1280 px, which is why
-`regionDigest` was available for it.)
+Established by reading the code: `windowPixels` in the decoder refuses a PNG wider than 1280 px, and
+`resolve` then has no region digest to compare and falls back to the whole-frame comparison, which
+refuses any change at all. That is a property of the decoder, read statically.
 
-Not established — hypothesis: that the plugin's own analysis capture is never wider than 1280 px, so
-the limit is never hit in ordinary use. The evidence is indirect and this retest cannot settle it. In the
-first pass the delivered frames are 1600 px wide and the id was accepted, but no frame had changed before
-that click either, so the whole-frame path explains the acceptance and says nothing about the region
-branch. The internal buffer was not measured; this stays a hypothesis, not a finding.
+Measured: the first attempt's delivered frame is 1600 px wide and its id was accepted, and in that
+pass no frame had changed before the click, so the whole-frame path explains the acceptance on its own.
+Whether the region branch ran in the first attempt as well cannot be settled either way after the fact,
+and this record does not claim it could not have run.
+
+Not established — hypothesis: the size of the internal capture buffer the plugin delivers from, and
+therefore whether the 1280 px limit is reached in ordinary use. The retest captured at 1280 px, which is
+why `regionDigest` existed for it. What the internal buffer holds was not measured; that stays a
+hypothesis, not a finding.
 
 **First attempt, as it was recorded.**
 
@@ -197,11 +215,15 @@ selected in the place. The refusal was caused by the pixels of the target area.
   the OmniParser fallback of patch 02, and MCP tool loading of patch 04.
 - **No coordinate fallback was used.** Every click in these runs was sent by visual id; the
   coordinates are computed from the element's box inside the plugin.
-- **Camera state.** The editor camera pose was read before the runs, written for the change, and
-  written back afterwards; `tostring(workspace.CurrentCamera.CFrame)` matched the recorded values
-  after the restore. The test place was never saved, so nothing was persisted.
-- **Delivery is not what the gate promises.** No scenario shows a background click *executing* an
-  action; the gate decides whether an id may be used, and the tool still answers `verified: false`.
+- **Camera state.** The restore is confirmed for the targeted rerun only: there the pose was read
+  before the run, written for the change and written back afterwards, and
+  `tostring(workspace.CurrentCamera.CFrame)` matched the recorded values after the restore. The
+  earlier passes did not record the pose first, so no restore claim is made for them. The test place
+  was never saved, so nothing was persisted either way.
+- **The gate decides; delivery is separate.** An accepted id means the gate allowed it, not that the
+  application acted, and the tool still answers `verified: false`. Delivery does happen sometimes: the
+  background click in scenario 8 did switch the ribbon to `Model`, while the one accepted in scenario 3
+  did not switch it. No scenario here establishes why the two differ.
 
 ## What this retest supports, and what it does not
 

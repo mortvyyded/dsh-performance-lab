@@ -41,9 +41,11 @@ thank-you to `@mortvyyded` in the release notes.
   switch tabs (`verified: false`), while a fresh id in scenario 8 did switch it — a difference the
   retest does not explain and does not generalise from.
 - The fix in 0.6.8 is the maintainer's implementation, not a copy of these diffs. Do not
-  apply the 0.6.7 patches to 0.6.8 — the Visual Stale diff no longer has context to apply
-  against, and its `visual-controls.mjs` hunk would duplicate a check that is already there.
-  Nothing here says "upstream merged our code".
+  apply the patch 03 diff to 0.6.8 — its Visual Stale hunk no longer has context to apply against,
+  and its `visual-controls.mjs` change would duplicate a check that is already there. Patches 01, 02
+  and 04 are a different question: 0.6.8 touched their files too, so their diffs may likewise not
+  apply, and this repository claims nothing about full 0.6.8 compatibility or about whether their
+  problems are still present there.
 - This patch stays as the historical 0.6.7 record, with its hashes and its test.
 
 ## Ground rules

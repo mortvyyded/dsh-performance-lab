@@ -15,13 +15,14 @@ Documentation only. No code, no metric definitions, no fixtures changed.
   it accepted in the changed-viewport scenario did not switch the ribbon tab, so end-to-end delivery is
   only partially confirmed. The 0.6.7 diff stays as the historical record and is marked as not
   applicable to 0.6.8. The retest, its numbers and its limits are in
-  [`docs/verification/wcu-0.6.8-live-retest.md`](docs/verification/wcu-0.6.8-live-retest.md).
-- Final correction pass over the WCU-068 documents: scenario 3 is recorded as **PARTIAL** (invalidation
-  PASS, delivery FAIL) and the matrix as **7 PASS + 1 PARTIAL**; the ASCII statement "all eight
-  scenarios carry invalidation evidence" is replaced by what each scenario actually tests; the SHA-256
-  table for the 0.6.8 files was recomputed from the tarball and corrected — it had been shifted by one
-  row and named `mcp/desktop.mjs`, a file the package does not contain; the measured 1280 px limit of
-  `windowPixels` is now kept apart from the unconfirmed hypothesis about the plugin's internal analysis
+  [`docs/verification/wcu-0.6.8-live-retest.md`](docs/verification/wcu-0.6.8-live-retest.md), and its
+  published account is the
+  [comment in issue #124](https://github.com/Yu-tao-Li/dsh-computer-use-win/issues/124#issuecomment-7522565260).
+- The verification record is published here for the first time, so this entry states what it says
+  rather than what changed: scenario 3 is **PARTIAL** (invalidation verified, delivery not), the matrix
+  is **7 PASS + 1 PARTIAL**, every scenario is described by what it actually tests, the SHA-256 values
+  of the five 0.6.8 files it names were taken from the published tarball, and the measured 1280 px limit
+  of `windowPixels` is kept apart from the unconfirmed hypothesis about the plugin's internal analysis
   buffer.
 - Patch statuses for 01 (`keyboard`/`verifyValue` — still `PARTIALLY_FIXED`), 02 and 04 are
   unchanged; this release adds no new claim about them.
@@ -33,9 +34,11 @@ Documentation only. No code, no metric definitions, no fixtures changed.
   recovery, and one mixed invalidation/delivery case), frame and region measurements, and the
   boundaries of the check (`screen-region` capture tested, `PrintWindow` not; a captured frame wider
   than 1280 px falls back to the whole-frame comparison).
-- [`docs/drafts/wcu-issue-124-reply.md`](docs/drafts/wcu-issue-124-reply.md): a prepared,
-  **unposted** reply to issue #124, kept in the repository so the wording can be reviewed
-  before anything goes to GitHub.
+- [`docs/verification/wcu-0.6.8-issue-124-comment.md`](docs/verification/wcu-0.6.8-issue-124-comment.md):
+  the retest report as it was **published** in
+  [issue #124](https://github.com/Yu-tao-Li/dsh-computer-use-win/issues/124#issuecomment-7522565260)
+  (2026-12-08), reproduced verbatim with its link, author and timestamps. This repository does not post
+  or edit comments upstream.
 
 ## [0.1.1] — 2026-12-08
 
