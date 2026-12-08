@@ -14,7 +14,18 @@
 
 ## Быстрый старт
 
+Нужен Node.js 22.15 или новее. Пример использует синтетический журнал из репозитория:
+устанавливать DeepSeek Harness и передавать свои логи не нужно.
+
+```bash
+git clone --branch v0.1.1 --depth 1 https://github.com/mortvyyded/dsh-performance-lab.git
+cd dsh-performance-lab
+node bin/dsh-meter.mjs session fixtures/01-basic
 ```
+
+Команды для своих журналов:
+
+```text
 node bin/dsh-meter.mjs session <каталог-сессии>
 node bin/dsh-meter.mjs group   ~/.dsh/sessions --since 2026-12-01
 node bin/dsh-meter.mjs ab      --a <сессия-A> --b <сессия-B> --root ~/.dsh/sessions
@@ -22,8 +33,7 @@ node bin/dsh-meter.mjs surface|context|studio|ptc <каталог-сессии>
 node bin/dsh-meter.mjs contract
 ```
 
-Нужен Node 22.15 или новее (сжатые журналы требуют `zlib.zstdDecompressSync`).
-`npm test` прогоняет 65 проверок на синтетических журналах из `fixtures/`, ожидаемые
+`npm test` запускает тесты без сети. В них используются синтетические журналы из `fixtures/`, ожидаемые
 значения в которых посчитаны руками, а не измерителем. Опубликованного npm-пакета нет:
 `npm install -g dsh-meter` сегодня не работает и как способ установки не документируется.
 
