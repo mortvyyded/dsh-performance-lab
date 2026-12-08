@@ -61,6 +61,11 @@ environment — an independent retest in Roblox Studio has not been done here, s
 stays **UPSTREAM FIX AVAILABLE IN 0.6.8 — ROBLOX STUDIO RETEST PENDING**. This is not our code
 shipped upstream, and the 0.6.7 diffs are not applied to 0.6.8.
 
+> **Superseded 2026-12-08.** The retest has since been carried out: see
+> [the retest record](verification/wcu-0.6.8-live-retest.md). The status of patch 03 is now
+> "upstream fix confirmed"; this page is kept as the text that was prepared for the v0.1.0
+> announcement and is not rewritten retroactively.
+
 **Install** (there is no npm release yet; this is a checkout):
 
 ```bash
@@ -108,6 +113,7 @@ This is an independent, unofficial project, not affiliated with or endorsed by D
 - Не складывать проценты независимых оптимизаций.
 - Не называть Native или PTC универсально лучше: n = 2, без рандомизации, плечи неравны.
 - Не выдавать T1–T4 за проведённые эксперименты — они помечены NOT RUN.
-- Не утверждать, что upstream взял наш код: в 0.6.8 авторское исправление, не наш diff, и
-  независимой проверки в Roblox Studio не было (статус — ROBLOX STUDIO RETEST PENDING).
+- Не утверждать, что upstream взял наш код: в 0.6.8 авторское исправление, не наш diff.
+  (На 2026-12-08 независимая проверка в Roblox Studio проведена — см.
+  [протокол](verification/wcu-0.6.8-live-retest.md); это подтверждает исправление, а не авторство.)
 - Не обещать работу на всех версиях Harness и не заявлять production-ready.
