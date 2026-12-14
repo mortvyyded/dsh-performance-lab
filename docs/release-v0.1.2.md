@@ -91,8 +91,8 @@ runtime files, licences and the two readmes.
 | metric | value |
 |---|---|
 | files | 21 |
-| packed | 74 119.Replace(',',' ') bytes |
-| unpacked | 261 358.Replace(',',' ') bytes |
+| packed | 74 119 bytes |
+| unpacked | 261 358 bytes |
 | shasum (sha1) | `4d7d81aa3dd6a9be768ba77871c537c547a4c18a` |
 | integrity (sha512) | `sha512-5sX2VYge5ZkgeUwXPIQoRQ9SHnHYKnF+LQOHV5tvqK4acjIg0fB2yi3+xWiRu/NZGpgcE3fZWhcCWhCljXU2pw==` |
 | sha256 | `e69f75e168851ee81cbabcb7ab36a2cdc9f8b2a02c1461b8e29b8f875b9876e4` |
