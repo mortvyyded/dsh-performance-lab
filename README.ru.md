@@ -14,13 +14,18 @@
 
 ## Быстрый старт
 
-Нужен Node.js 22.15 или новее. Пример использует синтетический журнал из репозитория:
-устанавливать DeepSeek Harness и передавать свои логи не нужно.
+Нужен Node.js 22.15 или новее. Два пути, и набор файлов в них разный: в пакете —
+только CLI и тексты лицензий, в репозитории — ещё синтетические фикстуры, тесты,
+исследования и исторические патчи.
+
+Из репозитория (в нём лежит синтетический журнал, устанавливать DeepSeek Harness и
+передавать свои логи не нужно):
 
 ```bash
-git clone --branch v0.1.1 --depth 1 https://github.com/mortvyyded/dsh-performance-lab.git
+git clone --depth 1 https://github.com/mortvyyded/dsh-performance-lab.git
 cd dsh-performance-lab
 node bin/dsh-meter.mjs session fixtures/01-basic
+npm test                  # тесты без сети
 ```
 
 Команды для своих журналов:
@@ -34,8 +39,24 @@ node bin/dsh-meter.mjs contract
 ```
 
 `npm test` запускает тесты без сети. В них используются синтетические журналы из `fixtures/`, ожидаемые
-значения в которых посчитаны руками, а не измерителем. Опубликованного npm-пакета нет:
-`npm install -g dsh-meter` сегодня не работает и как способ установки не документируется.
+значения в которых посчитаны руками, а не измерителем.
+
+Как пакет: короткое имя `dsh-meter` в npm уже занято другим, не связанным с этим проектом
+пакетом, поэтому `npm install -g dsh-meter` поставит именно его, а не этот инструмент.
+Опубликованного релиза у проекта пока нет, и имя в реестре здесь не документируется как
+способ установки: будущему релизу понадобится scoped-имя. До тех пор тарбол — это то, что
+выпустит релиз, и его можно собрать и поставить локально:
+
+```bash
+npm pack                                  # dsh-meter-<version>.tgz
+npm install --global ./dsh-meter-<version>.tgz
+dsh-meter contract                        # установленная команда, а не node <путь>
+dsh-meter session ~/.dsh/sessions/<каталог-сессии>
+```
+
+В тарболе лежат `bin/`, `src/`, `schema/`, `package.json` и тексты лицензий — без
+`fixtures/`, `tests/`, исследований и патчей. Поэтому примеры для установленного пакета
+всегда берут ваш каталог сессии: синтетические журналы есть только в репозитории.
 
 ## Проверено на
 
@@ -43,7 +64,7 @@ node bin/dsh-meter.mjs contract
 |---|---|
 | формат журнала | `session.v4.jsonl` (обычный и `.zstd`), DeepSeek Harness 0.2.3-alpha.2, desktop, nightly, win-x64 |
 | Node на прогонах из `research/` | v26.13.0 |
-| ОС автора | Windows; Linux и macOS прогонялись в публичном CI репозитория (ubuntu-latest и macos-latest, зелёные) |
+| ОС автора | Windows; Linux и macOS входят в CI-матрицу репозитория (ubuntu-latest и macos-latest) |
 
 Изменение формата журнала в будущей версии Harness даст `unavailable` или падение
 схемы, а не молча неверное число: читатель считает неразобранные строки и печатает их.
@@ -54,7 +75,8 @@ node bin/dsh-meter.mjs contract
 часто абсолютные пути. Инструмент ничего никуда не отправляет, но отчёт `--json`/`--md`
 всё равно несёт имена каталогов сессий и название проекта из аргументов. В репозитории
 лежат только синтетические фикстуры. Перед тем как приложить отчёт к issue, откройте его
-и прочитайте; `scripts/check-export.mjs` — тот же сканер, которым проект проверяет себя.
+и прочитайте; [`scripts/check-export.mjs`](https://github.com/mortvyyded/dsh-performance-lab/blob/main/scripts/check-export.mjs)
+— тот же сканер, которым проект проверяет себя; он лежит в репозитории, а не в npm-пакете.
 
 ## Вклад в upstream
 
@@ -69,7 +91,7 @@ node bin/dsh-meter.mjs contract
 Что верно про выпущенное исправление:
 
 - проблема исследована здесь на версии 0.6.7, замеры лежат в
-  [`patches/…/03-visual-stale-area-digest`](patches/dsh-computer-use-win/0.6.7/03-visual-stale-area-digest/README.md);
+  [`patches/…/03-visual-stale-area-digest`](https://github.com/mortvyyded/dsh-performance-lab/blob/main/patches/dsh-computer-use-win/0.6.7/03-visual-stale-area-digest/README.md);
 - разработчик реализовал собственное исправление в 0.6.8;
 - в 0.6.8 сохраняется быстрый путь по полному хешу изображения, а при его изменении
   сравниваются точные пиксели целевого элемента с отступом 6 px;
@@ -80,7 +102,7 @@ node bin/dsh-meter.mjs contract
   идентификатор не сбрасывает, а смена геометрии окна, перекрытие поднятым окном и истёкший
   идентификатор отклоняются; сквозным образом клик, который шлюз принял в сценарии с изменённым
   viewport, вкладку не переключил — доставка подтверждена только частично, см.
-  [протокол проверки](docs/verification/wcu-0.6.8-live-retest.md);
+  [протокол проверки](https://github.com/mortvyyded/dsh-performance-lab/blob/main/docs/verification/wcu-0.6.8-live-retest.md);
 - проверка покрывает только путь захвата `screen-region`. `PrintWindow`, другие приложения и
   другие масштабы экрана не проверялись. Тот же клик показал, что принятый идентификатор не
   означает, что приложение выполнило действие, — при этом в другом сценарии свежий идентификатор
@@ -100,15 +122,18 @@ node bin/dsh-meter.mjs contract
 ## Где читать дальше
 
 - [README.md](README.md) — основное описание на английском.
-- [docs/meter.md](docs/meter.md) — все подкоманды, опции и форма отчёта.
-- [docs/metric-contract.md](docs/metric-contract.md) — определения метрик, единицы,
+- [docs/meter.md](https://github.com/mortvyyded/dsh-performance-lab/blob/main/docs/meter.md) — все подкоманды, опции и форма отчёта.
+- [docs/metric-contract.md](https://github.com/mortvyyded/dsh-performance-lab/blob/main/docs/metric-contract.md) — определения метрик, единицы,
   что честно помечено как оценка и что недоступно.
-- [docs/privacy.md](docs/privacy.md) — что инструмент никогда не пишет в отчёт и как
+- [docs/privacy.md](https://github.com/mortvyyded/dsh-performance-lab/blob/main/docs/privacy.md) — что инструмент никогда не пишет в отчёт и как
   проверяется экспортный каталог.
-- [research/](research/README.md) — исследования, из которых вырос инструмент.
-- [guides/](guides/README.md) — как мерить и не обманывать себя.
-- [patches/](patches/README.md) — четыре diff к стороннему плагину computer-use,
+- [research/](https://github.com/mortvyyded/dsh-performance-lab/tree/main/research) — исследования, из которых вырос инструмент.
+- [guides/](https://github.com/mortvyyded/dsh-performance-lab/tree/main/guides) — как мерить и не обманывать себя.
+- [patches/](https://github.com/mortvyyded/dsh-performance-lab/tree/main/patches) — четыре diff к стороннему плагину computer-use,
   каждый со своим тестом, ожидаемым хешем и порядком применения.
+
+`docs/`, `research/`, `guides/` и `patches/` есть только в репозитории: в npm-пакет они
+не входят, поэтому из установленного пакета эти ссылки ведут на GitHub.
 
 ## Честные ограничения
 

@@ -14,10 +14,19 @@ export const SCHEMA_VERSION = 1;
 
 export const METRICS = [
   { name: "grossMs", unit: "ms", source: "turn/start -> turn/end", window: "sum of turn spans", aggregation: "sum per session, sum over sessions", availability: "when-present", kind: "derived" },
-  { name: "coveredMs", unit: "ms", source: "union of model and tool spans", window: "per session, then summed", aggregation: "interval union (parallel counts once)", availability: "always", kind: "derived" },
+  { name: "coveredMs", unit: "ms", source: "union of model and tool spans across the session, including overhang outside turns", window: "per session, then summed", aggregation: "interval union (parallel counts once)", availability: "always", kind: "derived" },
   { name: "activeMs", unit: "ms", source: "covered - waitOnly", window: "per session", aggregation: "sum", availability: "always", kind: "derived" },
   { name: "waitOnlyMs", unit: "ms", source: "ask_user_question / wait_agent spans that overlap nothing else", window: "per session", aggregation: "sum", availability: "always", kind: "derived" },
-  { name: "unattributedMs", unit: "ms", source: "gross - covered", window: "per session", aggregation: "sum", availability: "always", kind: "derived" },
+  { name: "unattributedMs", unit: "ms", source: "LEGACY: max(0, gross - covered); when work outlives its turn the signed difference is negative and this field is 0 by construction — read grossCoveredGapMs", window: "per session", aggregation: "sum", availability: "always", kind: "derived" },
+  // Time balance additions (MET-R02): the turn union and the covered union always
+  // share an exact intersection; overhang is covered time that happened outside
+  // every turn span (a tool call that outlived its turn), never dropped.
+  { name: "insideTurnMs", unit: "ms", source: "union(turn spans) ∩ union(model and tool spans)", window: "per session, then summed", aggregation: "intersection of interval unions", availability: "always", kind: "derived" },
+  { name: "overhangMs", unit: "ms", source: "covered time outside every turn span, split by kind", window: "per session, then summed", aggregation: "sum; covered = insideTurn + overhang", availability: "always", kind: "derived" },
+  { name: "turnOnlyMs", unit: "ms", source: "turn spans with no measured span inside", window: "per session, then summed", aggregation: "sum; gross = insideTurn + turnOnly", availability: "always", kind: "derived" },
+  { name: "grossCoveredGapMs", unit: "ms", source: "gross - covered, SIGNED (negative when a tool step started inside the turn and ended after it)", window: "per session, then summed", aggregation: "sum of signed gaps", availability: "always", kind: "derived" },
+  { name: "unconfirmedBlockMs", unit: "ms", source: "block-start -> block-end wall time of assistant messages whose turn:step has no matching step/start", window: "per message", aggregation: "sum; excludes usage and characters (those are still counted)", availability: "when-present", kind: "diagnostic" },
+  { name: "syntheticSeedTurns", unit: "count", source: "open turns closed by session/end-seed; the time span is kept, the closure is artificial and reported as unfinished", window: "per session", aggregation: "sum", availability: "when-present", kind: "diagnostic" },
   { name: "modelMs", unit: "ms", source: "assistant/message - step/start by turn:step", window: "per step", aggregation: "sum; median/p90 over steps", availability: "always", kind: "measured" },
   { name: "reasoningMs", unit: "ms", source: "reasoning block-start -> block-end inside the streamed message", window: "per step", aggregation: "sum", availability: "when-present", kind: "measured" },
   { name: "textMs", unit: "ms", source: "text block-start -> block-end", window: "per step", aggregation: "sum", availability: "when-present", kind: "measured" },
@@ -28,6 +37,11 @@ export const METRICS = [
   { name: "studioE2eMs", unit: "ms", source: "first Studio call start -> last Studio result", window: "one Studio procedure inside one session", aggregation: "single interval, never added to gross", availability: "when-present", kind: "derived" },
   { name: "thinkingBetweenCallsMs", unit: "ms", source: "gaps between consecutive Studio calls, deduplicated, capped at 120 s", window: "per session", aggregation: "sum of capped gaps; longer gaps become idleMs", availability: "when-present", kind: "derived" },
   { name: "ttftMs", unit: "ms", source: "first streamed block-start - step/start", window: "per step", aggregation: "median / p90", availability: "when-present", kind: "measured" },
+  // Model time split (MET-R01): stream + finalize + provider silence = model span.
+  { name: "streamMs", unit: "ms", source: "last streamed block-end - first streamed block-start", window: "per step", aggregation: "sum; median/p90 over steps", availability: "when-present", kind: "measured" },
+  { name: "finalizeMs", unit: "ms", source: "assistant/message time - last block-end", window: "per step", aggregation: "sum; median/p90 over steps", availability: "when-present", kind: "measured" },
+  { name: "modelWorkMs", unit: "ms", source: "union of block intervals inside the streamed message", window: "per step", aggregation: "sum; median/p90 over steps", availability: "when-present", kind: "measured" },
+  { name: "decodeTokensPerSec", unit: "tokens/s", source: "output tokens of the steps with a measured stream divided by their stream time", window: "per session", aggregation: "rate over one agreed sample of steps", availability: "when-present", kind: "derived" },
   { name: "uncachedInputTokens", unit: "tokens", source: "usage.inputTokens", window: "per request", aggregation: "sum", availability: "always", kind: "measured" },
   { name: "cachedInputTokens", unit: "tokens", source: "usage.cacheReadTokens", window: "per request", aggregation: "sum", availability: "always", kind: "measured" },
   { name: "outputTokens", unit: "tokens", source: "usage.outputTokens", window: "per request", aggregation: "sum", availability: "always", kind: "measured" },
@@ -40,7 +54,8 @@ export const METRICS = [
   { name: "dynamicTools", unit: "count", source: "developer/message containing tool-addition", window: "whole session", aggregation: "count of additions", availability: "always", kind: "measured" },
   { name: "compactions", unit: "count", source: "compaction/summary", window: "whole session", aggregation: "count", availability: "when-present", kind: "measured" },
   { name: "acpFolds", unit: "count", source: "ACP marker in a compress/run_code result", window: "whole session", aggregation: "count of successful folds", availability: "always", kind: "measured" },
-  { name: "excludedSpans", unit: "count and ms", source: "spans outside the valid window (negative or longer than --max-span)", window: "per session", aggregation: "count, total ms and reason", availability: "always", kind: "measured" },
+  { name: "excludedSpans", unit: "count and ms", source: "only with --exclude-over-span: spans outside the valid window (negative or longer than --max-span)", window: "per session", aggregation: "full count; detailed list capped at 40 and reported as truncated", availability: "always", kind: "measured" },
+  { name: "pairViolations", unit: "count", source: "assistant/message naming a step that is not the open one", window: "per session", aggregation: "count; first mismatch reported", availability: "where present", kind: "measured" },
   { name: "role", unit: "label", source: "session.delegationDepth", window: "the session", aggregation: "parent | delegated", availability: "always", kind: "measured" },
   // P2: characters. Reported next to, never instead of, tokens.
   { name: "reasoningChars", unit: "characters", source: "streamed `texts` deltas of reasoning blocks; a final content block is used only when no delta exists", window: "per step", aggregation: "sum; also per step and per session", availability: "when-present", kind: "measured" },
@@ -68,7 +83,8 @@ export const METRICS = [
   { name: "ptcLeafUnionMs", unit: "ms", source: "same intervals as ptcLeafSumMs", window: "per session", aggregation: "interval union (parallel counted once)", availability: "when-present", kind: "derived" },
   // P4: metadata and compactions.
   { name: "provider / model / reasoningEffort", unit: "label", source: "request/header.config, model/selection, subagent/descriptor", window: "the session", aggregation: "—", availability: "when-present", kind: "measured" },
-  { name: "agentPreset", unit: "label", source: "session.agentPreset", window: "the session", aggregation: "—", availability: "when-present", kind: "measured" },
+  { name: "agentPreset", unit: "label", source: "agent-preset/selected (flat or data) > session header (flat or data.header.config)", window: "the session", aggregation: "—", availability: "when-present", kind: "measured" },
+  { name: "workspace", unit: "path", source: "explicit session workspace > cwd > decoded workspace bucket directory", window: "the session", aggregation: "—", availability: "when-present", kind: "measured" },
   { name: "parentSessionId", unit: "session id", source: "subagent/catalog.childId in the parent's log", window: "the delegated session", aggregation: "one link, unavailable when no parent log mentions it", availability: "when-present", kind: "derived" },
   { name: "compactionCount", unit: "count", source: "compaction/start; automatic vs manual from sourceCommandId presence", window: "whole session", aggregation: "count by trigger", availability: "when-present", kind: "measured" },
   { name: "compactionUsage", unit: "tokens", source: "compaction/summary.usage (the summariser's own request)", window: "per compaction", aggregation: "sum; counted separately from assistant/message usage", availability: "when-present", kind: "measured" },

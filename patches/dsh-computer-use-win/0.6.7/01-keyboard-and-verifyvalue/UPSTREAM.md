@@ -57,7 +57,8 @@ Node 22.15. A patch that implements the above is available as a diff against 0.6
   codes; punctuation still goes through `VkKeyScanW`.
 - `mcp/server.mjs`: `verifyValue` returns `verification = "observed" | "mismatch" | "sent"`,
   and a mismatch reports the expected and observed lengths.
-- Test: `test/keyboard.test.mjs` — three cases, no desktop session required.
+- Test: `test/keyboard.test.mjs` — two static cases, no desktop session required; the live
+  round-trip is a manual check and is not part of the automated suite.
 
 **Why it matters**
 

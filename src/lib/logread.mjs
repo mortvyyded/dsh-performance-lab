@@ -1,97 +1,25 @@
 /**
- * Reading DSH session logs: discovery, decompression, timestamp normalisation and
- * event hygiene. Shared by every `dsh-meter` subcommand so the rules are written
- * once.
+ * Reading DSH session logs: discovery, decompression, timestamp normalisation,
+ * dedupe and the flat V4 header.
  *
- * Nothing here measures anything: it returns events plus a list of problems it
- * found (bad lines, duplicates, missing timestamps) instead of hiding them.
+ * A 0.3.0-rc.1 log begins with a FLAT `session` event — `delegationDepth`,
+ * `agentPreset`, `cwd` and `role` sit on the event itself, not under `data`.
+ * Older logs kept some of them under `data.header`; both shapes are read here so
+ * one code path serves every archive.
  */
 import fs from "node:fs";
 import path from "node:path";
-import zlib from "node:zlib";
-import { findSessionFiles, defaultSessionsDir } from "../measure.mjs";
+import {
+  assertNodeVersion,
+  findSessionFiles,
+  defaultSessionsDir,
+  dedupeKey,
+  normalizeEvent,
+  normalizeTime,
+  readLines,
+} from "./logfs.mjs";
 
-export { findSessionFiles, defaultSessionsDir };
-
-/** The oldest runtime that can read a compressed log (`zlib.zstdDecompressSync`). */
-export const MIN_NODE = "22.15.0";
-
-/**
- * Refuse to run on a runtime that cannot do the job. Called once from the CLI so
- * the failure is a sentence, not a half-written report followed by a TypeError
- * deep inside the reader.
- */
-export function assertNodeVersion(version = process.version) {
-  const parts = String(version).replace(/^v/, "").split(".").map((part) => Number.parseInt(part, 10));
-  const [major = 0, minor = 0] = parts;
-  const [needMajor, needMinor] = MIN_NODE.split(".").map((part) => Number.parseInt(part, 10));
-  if (major > needMajor || (major === needMajor && minor >= needMinor)) return;
-  throw new Error(
-    `dsh-meter needs Node.js >= ${MIN_NODE} (zlib.zstdDecompressSync, used for compressed logs); this is ${version}. ` +
-      "Plain session.v4.jsonl logs still need 18+, but the tool refuses a runtime it cannot test.",
-  );
-}
-
-/**
- * DSH writes `time` as epoch milliseconds, but older writers and resumed logs can
- * carry an ISO string or a numeric string. Normalise to ms, or null when the
- * value cannot be read as a time at all.
- */
-export function normalizeTime(value) {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string" && value.trim() !== "") {
-    const raw = value.trim();
-    if (/^-?\d+(\.\d+)?$/.test(raw)) {
-      const n = Number(raw);
-      return Number.isFinite(n) ? n : null;
-    }
-    const parsed = Date.parse(raw);
-    if (!Number.isNaN(parsed)) return parsed;
-  }
-  return null;
-}
-
-/** Copy of one event with numeric `time` / `time0`, leaving the original untouched. */
-export function normalizeEvent(event) {
-  if (!event || typeof event !== "object") return null;
-  const out = { ...event };
-  const at = normalizeTime(event.time);
-  if (at === null) delete out.time;
-  else out.time = at;
-  if (event.time0 !== undefined) {
-    const t0 = normalizeTime(event.time0);
-    if (t0 === null) delete out.time0;
-    else out.time0 = t0;
-  }
-  return out;
-}
-
-/** Decompress one log file into events, counting the lines that would not parse. */
-export function readLines(file) {
-  let text;
-  if (file.endsWith(".zstd")) {
-    if (typeof zlib.zstdDecompressSync !== "function") {
-      throw new Error("this Node cannot decompress .zstd logs (needs Node >= 22.15): " + process.version);
-    }
-    text = zlib.zstdDecompressSync(fs.readFileSync(file)).toString("utf8");
-  } else {
-    text = fs.readFileSync(file, "utf8");
-  }
-  const events = [];
-  let badLines = 0;
-  let lines = 0;
-  for (const line of text.split("\n")) {
-    if (!line.trim()) continue;
-    lines++;
-    try {
-      events.push(JSON.parse(line));
-    } catch {
-      // A live session ends with a half-written line; a corrupt file has many.
-      badLines++;
-    }
-  }
-  return { events, badLines, lines };
-}
+export { findSessionFiles, defaultSessionsDir, normalizeEvent, normalizeTime, readLines, assertNodeVersion };
 
 /**
  * Find the session directory behind a user-supplied spec: a path, or the first
@@ -129,8 +57,63 @@ export function resolveSessionDir(spec, root = defaultSessionsDir()) {
 }
 
 /**
- * Load one session: every log file in the directory, sorted by time, with
- * repeats dropped and every problem recorded.
+ * Decode a workspace directory name (`--C-Users-a-b--`) only as a fallback for
+ * logs that carry no `cwd`. The encoding is lossy: `C:\a-b` and `C:\a\b` both
+ * become `--C-a-b--`, so a decoded name is marked `directory` and never trusted
+ * over the header.
+ */
+export function workspaceFromDirName(name) {
+  const inner = String(name).replace(/^--/, "").replace(/--$/, "");
+  if (!inner) return null;
+  return inner.replace(/-/g, "\\");
+}
+
+/**
+ * The workspace a session belongs to, with where the value came from. An explicit
+ * `workspace` field wins over `cwd`, and `cwd` wins over the bucket directory
+ * name. The fallback decodes the WORKSPACE BUCKET (`<root>/--C-…--/<session>/`),
+ * never the session directory itself: passing the session name produced a fake
+ * workspace out of the session id (MET-R06).
+ */
+export function workspaceOf(cwd, bucketName, explicit) {
+  if (typeof explicit === "string" && explicit.trim() !== "") {
+    return { workspace: explicit.trim(), workspaceSource: "session header" };
+  }
+  if (typeof cwd === "string" && cwd.trim() !== "") return { workspace: cwd.trim(), workspaceSource: "cwd" };
+  const decoded = bucketName ? workspaceFromDirName(bucketName) : null;
+  return decoded
+    ? { workspace: decoded, workspaceSource: "directory" }
+    : { workspace: null, workspaceSource: "unavailable" };
+}
+
+/** The last `agent-preset/selected` wins; otherwise the header is the only word. */
+function presetOf(events, header, nested) {
+  let selected = null;
+  for (const event of events) {
+    if (event.type !== "agent-preset/selected") continue;
+    // 0.3.0-rc.1 writes the payload flat on the event; older logs wrap it in data.
+    const value = event.data?.agentPreset ?? event.agentPreset;
+    if (typeof value === "string") selected = value;
+  }
+  const headered =
+    typeof header?.agentPreset === "string"
+      ? header.agentPreset
+      : typeof nested?.config?.agentPreset === "string"
+        ? nested.config.agentPreset
+        : typeof nested?.agentPreset === "string"
+          ? nested.agentPreset
+          : null;
+  if (selected && headered && selected !== headered) {
+    return { agentPreset: selected, presetSource: "agent-preset/selected", presetConflict: { header: headered, selected } };
+  }
+  if (selected) return { agentPreset: selected, presetSource: "agent-preset/selected", presetConflict: null };
+  if (headered) return { agentPreset: headered, presetSource: "session header", presetConflict: null };
+  return { agentPreset: null, presetSource: "unavailable", presetConflict: null };
+}
+
+/**
+ * Load one session: every log file in the directory (plain and zstd together if
+ * both exist), normalised, sorted, repeats dropped, every problem recorded.
  */
 export function loadSession(spec, options = {}) {
   const dir = resolveSessionDir(spec, options.root);
@@ -161,13 +144,15 @@ export function loadSession(spec, options = {}) {
   }
   if (untimed > 0) warnings.push(`${untimed} events carry no readable time; they are counted but not placed on the clock`);
 
+  // Stable sort: equal timestamps keep file order, so a resuming append stays
+  // after the events it followed even when both were written in the same ms.
   normalized.sort((a, b) => (a.time ?? 0) - (b.time ?? 0));
 
   const seen = new Set();
   const kept = [];
   let duplicates = 0;
   for (const event of normalized) {
-    const key = `${event.type}|${event.time ?? ""}|${JSON.stringify(event.data ?? null)}`;
+    const key = dedupeKey(event);
     if (seen.has(key)) {
       duplicates++;
       continue;
@@ -175,13 +160,33 @@ export function loadSession(spec, options = {}) {
     seen.add(key);
     kept.push(event);
   }
-  if (duplicates > 0) warnings.push(`${duplicates} duplicate events dropped (same type, time and payload)`);
+  if (duplicates > 0) warnings.push(`${duplicates} duplicate events dropped (same type, time, seq and payload)`);
 
-  const header = kept.find((e) => e.type === "session");
+  const header = kept.find((e) => e.type === "session") ?? null;
   const header0 = kept.find((e) => e.type === "request/header");
-  const cfg = header0?.data?.header?.config;
-  const depth = Number(header?.data?.delegationDepth ?? header0?.data?.header?.delegationDepth ?? 0);
+  const nested = header?.data?.header ?? header0?.data?.header ?? null;
+  const cfg = nested?.config ?? header0?.data?.header?.config;
+  // Flat V4 first, nested V3 second: 0.3.0-rc.1 keeps depth/preset/cwd on the
+  // event itself (DSH-030 §5.1), older archives put them under data.header.
+  const depth = Number(header?.delegationDepth ?? header?.data?.delegationDepth ?? nested?.delegationDepth ?? 0);
+  const roleObserved =
+    typeof header?.role === "string"
+      ? header.role
+      : typeof header?.data?.role === "string"
+        ? header.data.role
+        : typeof nested?.role === "string"
+          ? nested.role
+          : null;
+  const preset = presetOf(kept, header, nested);
+  const cwd = header?.cwd ?? header?.data?.cwd ?? nested?.cwd ?? null;
+  // The bucket is the workspace DIRECTORY above the session, not the session
+  // directory itself (MET-R06).
+  const bucket = path.basename(path.dirname(dir));
+  const explicitWorkspace = header?.workspace ?? header?.data?.workspace ?? nested?.workspace ?? cfg?.workspace ?? null;
+  const workspace = workspaceOf(cwd, bucket, explicitWorkspace);
+  const seedEvents = kept.filter((e) => e.type === "session/end-seed");
   const timed = kept.filter((e) => typeof e.time === "number");
+
   return {
     dir,
     name: path.basename(dir),
@@ -189,11 +194,21 @@ export function loadSession(spec, options = {}) {
     events: kept,
     badLines,
     duplicates,
+    dedupe: { files: files.length, events: normalized.length, duplicates },
     warnings,
     depth,
-    role: depth > 0 ? "delegated" : "parent",
+    depthSource: typeof header?.delegationDepth === "number" ? "session header (flat)" : "derived",
+    role: roleObserved ?? (depth > 0 ? "delegated" : "parent"),
+    roleSource: roleObserved ? "observed" : "derived from delegationDepth",
+    cwd,
+    workspace: workspace.workspace,
+    workspaceSource: workspace.workspaceSource,
     modelKey: cfg?.model ? `${cfg.provider ?? "?"}/${cfg.model}/${cfg.reasoningEffort ?? "default"}` : "unavailable",
-    agentPreset: header?.agentPreset ?? header0?.data?.header?.agentPreset ?? null,
+    agentPreset: preset.agentPreset,
+    presetSource: preset.presetSource,
+    presetConflict: preset.presetConflict,
+    seedEndAt: seedEvents.length ? seedEvents[seedEvents.length - 1].time ?? null : null,
+    seededEvents: seedEvents.length,
     startedAt: timed.length ? timed[0].time : null,
     endedAt: timed.length ? timed[timed.length - 1].time : null,
   };

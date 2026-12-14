@@ -17,7 +17,11 @@ const UNAVAILABLE = "unavailable";
 
 export function metaOf(session, events, options = {}) {
   const header = events.find((e) => e.type === "request/header")?.data?.header;
-  const sessionEvent = events.find((e) => e.type === "session")?.data ?? {};
+  // 0.3.0-rc.1 writes the session header FLAT: `delegationDepth`, `agentPreset`,
+  // `cwd` and `role` sit on the event itself, not under `data`. Older logs kept
+  // them under `data`; read both, with the flat value first.
+  const sessionEvent = events.find((e) => e.type === "session") ?? {};
+  const sessionData = sessionEvent.data ?? {};
   const descriptor = events.find((e) => e.type === "subagent/descriptor")?.data ?? null;
   const selection = events.find((e) => e.type === "model/selection")?.data ?? null;
   const cfg = header?.config ?? {};
@@ -31,8 +35,38 @@ export function metaOf(session, events, options = {}) {
   set("provider", cfg.provider ?? selection?.provider ?? descriptor?.agentProvider ?? null, OBSERVED);
   set("model", cfg.model ?? selection?.model ?? descriptor?.agentModel ?? null, OBSERVED);
   set("reasoningEffort", cfg.reasoningEffort ?? selection?.reasoningEffort ?? descriptor?.agentReasoningEffort ?? null, OBSERVED);
-  set("agentPreset", sessionEvent.agentPreset ?? session?.agentPreset ?? null, OBSERVED);
-  set("delegationDepth", typeof sessionEvent.delegationDepth === "number" ? sessionEvent.delegationDepth : session?.depth ?? null, OBSERVED);
+  // The preset the session actually ran: the last `agent-preset/selected` event
+  // beats the header, because a session can be switched after it started.
+  const preset =
+    session?.agentPreset ??
+    sessionEvent.agentPreset ??
+    sessionData.agentPreset ??
+    sessionEvent.data?.header?.config?.agentPreset ??
+    header?.config?.agentPreset ??
+    null;
+  set("agentPreset", preset, OBSERVED);
+  const presetNotes = session?.presetConflict
+    ? `header says ${session.presetConflict.header}, agent-preset/selected says ${session.presetConflict.selected}`
+    : session?.presetSource
+      ? `source: ${session.presetSource}`
+      : null;
+  const depth =
+    typeof sessionEvent.delegationDepth === "number"
+      ? sessionEvent.delegationDepth
+      : typeof sessionData.delegationDepth === "number"
+        ? sessionData.delegationDepth
+        : typeof session?.depth === "number"
+          ? session.depth
+          : null;
+  set("delegationDepth", depth, OBSERVED);
+  set("role", session?.role ?? sessionEvent.role ?? sessionData.role ?? null, session?.roleSource ?? OBSERVED);
+  // An explicit workspace is not a cwd: keep it separate (MET-R06).
+  set(
+    "workspace",
+    session?.workspace ?? sessionEvent.workspace ?? sessionData.workspace ?? sessionEvent.cwd ?? null,
+    session?.workspaceSource ?? OBSERVED,
+  );
+  set("cwd", sessionEvent.cwd ?? sessionData.cwd ?? null, OBSERVED);
   set("subagentMode", descriptor?.mode ?? null, OBSERVED);
   set("subagentLabel", descriptor?.label ?? null, OBSERVED);
   set("subagentSpawn", descriptor?.provider ?? null, OBSERVED);
@@ -97,7 +131,11 @@ export function metaOf(session, events, options = {}) {
     model: fields.model.value,
     reasoningEffort: fields.reasoningEffort.value,
     agentPreset: fields.agentPreset.value,
+    presetNotes,
     delegationDepth: fields.delegationDepth.value,
+    role: fields.role.value,
+    workspace: fields.workspace.value,
+    fieldNotes: { preset: presetNotes },
     parentSessionId: fields.parentSessionId.value,
     executor: fields.executor.value,
     subagent: descriptor
@@ -127,4 +165,3 @@ export function linkChildren(sessions) {
   }
   return links;
 }
-

@@ -10,7 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import assert from "node:assert/strict";
-import { readEvents, analyseSession, aggregate, unionMs, MAX_SPAN_MS } from "../src/measure.mjs";
+import { readEvents, analyseSession, aggregate, unionMs, MAX_SPAN_MS, setExcludeOverSpan } from "../src/measure.mjs";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-timing-"));
 const write = (name, events) => {
@@ -77,7 +77,8 @@ const sessionA = [
 ];
 
 // Session B: one call whose result was appended after the app was closed for
-// 20 minutes. It must be excluded and recorded, never counted as work.
+// 20 minutes. It must be KEPT and flagged as a long span, never silently
+// dropped: the 20 minutes are real elapsed time and the report must say so.
 const sessionB = [
   { type: "session", version: 4, id: "session-b", time: 0 },
   { type: "turn/start", time: 1000, data: { turn: 1 } },
@@ -134,10 +135,12 @@ const checks = [
   ["A reasoning/covered", a.ratios["reasoning/covered"].value, +(2000 / 11000).toFixed(3)],
   ["A ratio names its denominator", a.ratios["reasoning/covered"].denominatorMs, 11000],
   ["A model key", a.models["deepseek-account/deepseek-flash"], 2],
-  ["B suspended pair excluded", b.excluded.toolPairs, 1],
-  ["B no tool time", b.toolMsBy.get("pwsh") ?? 0, 0],
-  ["B excluded span recorded", b.excludedSpans[0]?.kind, "tool:pwsh"],
-  ["B excluded span length", b.excludedSpans[0]?.ms > MAX_SPAN_MS, true],
+  ["B no silent drop", b.excluded.toolPairs, 0],
+  ["B long span kept", b.longSpans.length, 1],
+  ["B long span kind", b.longSpans[0]?.kind, "tool"],
+  ["B long span is the real call", b.longSpans[0]?.ms, 20 * 60_000],
+  ["B long span is over the threshold", b.longSpans[0]?.ms > MAX_SPAN_MS, true],
+  ["B tool time counts the real span", b.toolMsBy.get("pwsh"), 20 * 60_000],
   ["C covered", c.coveredMs, 3000],
   ["C wait only (not the overlap)", c.waitOnlyMs, 1000],
   ["C active keeps the overlapping work", c.activeMs, 2000],
@@ -146,15 +149,30 @@ const checks = [
 ];
 
 let failed = 0;
-for (const [label, actual, expected] of checks) {
-  try {
-    assert.equal(actual, expected);
-    console.log(`ok   ${label} = ${actual}`);
-  } catch {
-    failed++;
-    console.log(`FAIL ${label}: got ${actual}, expected ${expected}`);
+const runChecks = (list) => {
+  for (const [label, actual, expected] of list) {
+    try {
+      assert.equal(actual, expected);
+      console.log(`ok   ${label} = ${actual}`);
+    } catch {
+      failed++;
+      console.log(`FAIL ${label}: got ${actual}, expected ${expected}`);
+    }
   }
-}
+};
+runChecks(checks);
+
+// Compatibility: the old exclude policy is still switchable for historic
+// comparisons, and only then do the counters and excludedSpans move.
+setExcludeOverSpan(true);
+const bLegacy = analyseSession(readEvents(fileB));
+setExcludeOverSpan(false);
+runChecks([
+  ["legacy: suspended pair excluded", bLegacy.excluded.toolPairs, 1],
+  ["legacy: no tool time", bLegacy.toolMsBy.get("pwsh") ?? 0, 0],
+  ["legacy: span recorded", bLegacy.excludedSpans[0]?.kind, "tool:pwsh"],
+  ["legacy: span length", bLegacy.excludedSpans[0]?.ms, 20 * 60_000],
+]);
 
 // The report must carry numbers only: no stream blocks, message text, tool
 // arguments or tool-result content. Tool names are part of the report by design.

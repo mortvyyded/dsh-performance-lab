@@ -1,7 +1,7 @@
 # Patches for `dsh-computer-use-win`
 
 Four changes to the Windows Computer Use plugin ([`Yu-tao-Li/dsh-computer-use-win`](https://github.com/Yu-tao-Li/dsh-computer-use-win), MIT),
-all written and tested against **version 0.6.7**. They are published as **diffs**, not as copies of the
+all written and tested against **version 0.6.7**; patch 04 is also rebased onto **0.6.11**. They are published as **diffs**, not as copies of the
 package's files: the package is somebody else's MIT work, and a 290 KB PowerShell file with our edits
 inside it is not ours to redistribute.
 
@@ -10,7 +10,26 @@ inside it is not ours to redistribute.
 | 01 | [keyboard chords and `verifyValue`](dsh-computer-use-win/0.6.7/01-keyboard-and-verifyvalue/) | `scripts/windows-uia.ps1`, `mcp/server.mjs` | `Ctrl+A/C/V/Z` failed under a non-Latin keyboard layout; `type_text` reported `sent` when the field was empty | two reproducible bugs — a good PR |
 | 02 | [explicit OmniParser mode](dsh-computer-use-win/0.6.7/02-omniparser-explicit-mode/) | `mcp/server.mjs`, `mcp/settings-schema.mjs`, new `mcp/visual-fallback.mjs` | the fallback loaded local vision models on every miss (20–55 s cold, 3.4–3.7 GB VRAM) even when the caller did not ask for vision | a feature request, not a bug |
 | 03 | [strict Visual Stale](dsh-computer-use-win/0.6.7/03-visual-stale-area-digest/) | `mcp/visual-controls.mjs`, `scripts/windows-uia.ps1` | any pixel change anywhere invalidated cached element ids, even outside `visualRegion` | **`UPSTREAM_FIXED` — MCP VERIFIED, E2E PARTIAL** in 0.6.8 ([record](../docs/verification/wcu-0.6.8-live-retest.md), issue [#124](https://github.com/Yu-tao-Li/dsh-computer-use-win/issues/124)) |
-| 04 | [MCP tool on-demand](dsh-computer-use-win/0.6.7/04-mcp-tool-on-demand/) | `mcp/dsh-plugin.mjs` | the plugin never passed `toolLoading` through, so all 14 desktop tools sat in every prompt (16 030 chars) | a good PR: the host already supports the option |
+| 04 | [MCP tool on-demand](dsh-computer-use-win/0.6.11/04-mcp-tool-on-demand/) ([0.6.7 history](dsh-computer-use-win/0.6.7/04-mcp-tool-on-demand/)) | `mcp/dsh-plugin.mjs` | the plugin never passed `toolLoading` through, so all 14 desktop tools sat in every prompt (16 030 chars) | a good PR: the host already supports the option; 0.6.11 still does not forward the keys |
+
+## Patch 04 on 0.6.11
+
+The 0.6.11 rebase is published next to the 0.6.7 record because the context moved:
+
+| item | value |
+|---|---|
+| registry tarball | `dsh-computer-use-win-0.6.11.tgz`, 1 053 784 bytes |
+| tarball sha256 | `4E6959878CC84BF6C6B292E3BD4FF449C3D0895F654301D7E15687F64FDD618D` |
+| licence | MIT, © Yu-tao-Li (from the package) |
+| `mcp/dsh-plugin.mjs` before | 73 340 bytes, sha256 `836B9239715F4B9EBC33CC54B9E27332953D3368D275DDCDCBFAEBE2639DCBF4` |
+| `mcp/dsh-plugin.mjs` after | 73 846 bytes, sha256 `99158338A46D01630B43073FC5B673D5F9975F8B5A9A9292CF3A8A46229DEA66` |
+| apply check | `git -c core.autocrlf=false apply -p1` on a pristine extract: clean, then `node --check` OK |
+| what changes | `bridgeConfig` returns `toolLoading` and `catalogDescriptionMaxLength`; a config without them keeps the eager behaviour |
+| catalogue check | patched and official builds both list 26 tools (2 263 chars) over stdio — the patch only changes what the host forwards |
+| upstream | 0.6.11 ships its own `WCU_TOOL_MODE` (`lite`/`full`/`lazy`) with a `windows_computer_use_tools` discovery tool; that is a server-side gate, not the host catalogue, so the host-side patch is still needed |
+
+Full instructions and hashes:
+[`0.6.11/04-mcp-tool-on-demand/README.md`](dsh-computer-use-win/0.6.11/04-mcp-tool-on-demand/README.md).
 
 ## Upstream
 
@@ -50,8 +69,9 @@ thank-you to `@mortvyyded` in the release notes.
 
 ## Ground rules
 
-1. **Apply to 0.6.7 only.** The diffs carry version-specific context; a newer package version will
-   reject them, which is the intended behaviour. Nothing here is maintained against `main`.
+1. **Apply only to the version named in the diff.** Patches 01–03 target 0.6.7, patch 04 targets
+   0.6.11. The diffs carry version-specific context; a different package version will reject them,
+   which is the intended behaviour. Nothing here is maintained against `main`.
 2. **Order matters**: 03 → 02 → 01. Patch 01 was cut from a tree that already contained 02 and 03, so its
    context lines include them. Patch 04 is independent.
 3. **Keep your own backup.** Before applying, copy the file you are about to change. Every README says
@@ -59,9 +79,9 @@ thank-you to `@mortvyyded` in the release notes.
 4. **Windows line endings.** Apply with `git -c core.autocrlf=false apply -p1 <diff>`. With
    `core.autocrlf=true`, `git apply` writes CRLF into the touched files and none of the
    hashes below match, although the change is textually right.
-5. **Test, do not trust.** Each patch ships the test used to accept it. They are
-   deterministic and need no desktop session, except the runtime part of the keyboard test,
-   which opens Notepad and is environment-dependent (see its README).
+5. **Test, do not trust.** Each patch ships the static tests used to accept it. They are
+   deterministic and need no desktop session. The live keyboard round-trip is a manual step
+   (see its README); it is not shipped as an automated test and must not run in CI.
 6. **Verified against the pristine tarball.** The chain below was applied to the official
    0.6.7 tarball from the registry, and reversed to byte-identical base files. What was
    *not* done is running the patched plugin against a live DSH session: a clean apply is
@@ -134,10 +154,10 @@ including the PowerShell script.
 
 **Synthetic tests.** `02/test/visual-fallback.test.mjs` — 9/9. `03/test-visual-controls.mjs`
 — 9/9 synthetic scenarios (unchanged frame, change outside the region, repaint inside it,
-moved window, occluded window, foreign pid, expired id). `01/tests/keyboard.test.mjs` — the
-two deterministic assertions pass; its third case drives a real Notepad window and needs a
-live desktop.
+moved window, occluded window, foreign pid, expired id). `01/tests/keyboard.test.mjs` — two
+static assertions (fixed virtual-key mapping, honest `verification`); they read the patched
+sources and need no desktop session. The live keyboard round-trip is manual only.
 
 **What this does not prove.** Applying cleanly and passing synthetic tests is not functional
 acceptance on a live DSH: the patched plugin was not run against a real session here, and
-the runtime keyboard case is documented below as environment-dependent.
+delivery confirmation through `verifyValue` remains environment-dependent.

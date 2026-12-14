@@ -10,7 +10,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 function markdownFiles(dir = ROOT, found = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === ".git" || entry.name === "node_modules") continue;
+    // Untracked scratch (see .gitignore): third-party copies and local checkpoints
+    // whose own links are not this repository's documentation.
+    if ([".git", "node_modules", ".dsh-audit", "backups", "diag"].includes(entry.name)) continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) markdownFiles(full, found);
     else if (entry.name.endsWith(".md")) found.push(full);
@@ -26,7 +28,9 @@ test("every relative Markdown link points at something that exists", () => {
     for (const match of text.matchAll(/\]\(([^)\s]+)\)/g)) {
       const target = match[1];
       if (/^(https?:|mailto:|#)/.test(target)) continue;
-      const withoutAnchor = decodeURI(target.split("#")[0]);
+      // A link to a directory may end with a slash; `fs.existsSync` on Windows
+      // rejects "dir/" even when the directory exists, so the slash is stripped.
+      const withoutAnchor = decodeURI(target.split("#")[0]).replace(/\/+$/, "");
       if (!withoutAnchor) continue;
       checked++;
       if (!fs.existsSync(path.resolve(path.dirname(file), withoutAnchor))) {

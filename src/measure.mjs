@@ -25,24 +25,26 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import zlib from "node:zlib";
-import os from "node:os";
 import { pathToFileURL } from "node:url";
+import { findSessionFiles, defaultSessionsDir, readLines, normalizeEvent, dedupeKey } from "./lib/logfs.mjs";
+import { loadSession } from "./lib/logread.mjs";
+
+export { findSessionFiles, defaultSessionsDir };
 
 export const WAIT_TOOLS = new Set(["ask_user_question", "wait_agent"]);
 
 /**
- * A single step or tool call cannot legitimately run longer than this. Longer
- * spans come from a resumed session whose result was appended after the app was
- * closed or the machine slept, so they measure the gap, not the work. Such pairs
- * are excluded and counted, never silently included.
+ * The classification threshold for one step or one tool call. A longer span is
+ * NOT dropped: it is listed in `longSpans` and still counted, because a missing
+ * thirteen-hour job is a wrong total, not a filter (M1). A span that long can
+ * come from a resumed session — the report names it so the reader can decide.
  */
 export const MAX_SPAN_MS = 600_000;
 
 /**
- * The live cap. `--max-span <minutes>` raises or lowers it so a long but real
- * job (a coop run, a big export) can be told apart from a session that slept
- * overnight: the report lists every excluded span either way.
+ * The live threshold. `--max-span <minutes>` raises or lowers it so a long but
+ * real job can be told apart from a session that slept overnight; the report
+ * lists every span over the threshold either way.
  */
 export let maxSpanMs = MAX_SPAN_MS;
 export function setMaxSpanMs(ms) {
@@ -50,31 +52,38 @@ export function setMaxSpanMs(ms) {
   maxSpanMs = ms;
 }
 
+/**
+ * Opt-in legacy behaviour: spans longer than `maxSpanMs` are excluded from the
+ * sums (what the tool did before the M1 fix). Off by default so nothing vanishes
+ * silently; `--exclude-over-span` exists only to reproduce old reports.
+ */
+export let excludeOverSpan = false;
+export function setExcludeOverSpan(flag) {
+  excludeOverSpan = flag === true;
+}
+
 /** Blocks the model streams inside one assistant message. */
 const BLOCK_KINDS = { reasoning: "reasoning", text: "text", "tool-call": "toolArgs" };
 
+/**
+ * Legacy reader kept for `selftest` and the old CLI: normalised, sorted and
+ * deduplicated exactly like `loadSession`, so calling it on one file of a
+ * directory that also holds its `.zstd` twin cannot double count.
+ */
 export function readEvents(file) {
-  const raw = fs.readFileSync(file);
-  let text;
-  if (file.endsWith(".zstd")) {
-    if (typeof zlib.zstdDecompressSync !== "function") {
-      throw new Error(
-        "this Node cannot decompress .zstd session logs (needs Node >= 22.15): " + process.version,
-      );
-    }
-    text = zlib.zstdDecompressSync(raw).toString("utf8");
-  } else {
-    text = raw.toString("utf8");
-  }
+  const parsed = readLines(file);
+  const normalized = parsed.events.map(normalizeEvent).filter(Boolean);
+  normalized.sort((a, b) => (a.time ?? 0) - (b.time ?? 0));
+  const seen = new Set();
   const out = [];
-  for (const line of text.split("\n")) {
-    if (!line) continue;
-    try {
-      out.push(JSON.parse(line));
-    } catch {
-      // A truncated tail line is normal for a live session; skip it.
-    }
+  for (const event of normalized) {
+    const key = dedupeKey(event);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(event);
   }
+  // Attach, so a caller can report the file's own damage without a second parse.
+  Object.defineProperty(out, "badLines", { value: parsed.badLines, enumerable: false });
   return out;
 }
 
@@ -104,12 +113,18 @@ export function blockTiming(message) {
   const blockSpans = new Map(); // index -> [start, end] from block-start/block-end
   const deltaSeen = new Set(); // indices that carried dt deltas
   const charsByIndex = new Map();
-  const total = { reasoning: 0, text: 0, toolArgs: 0 };
   const chars = { reasoning: 0, text: 0, toolArgs: 0 };
-  const intervals = { reasoning: [], text: [], toolArgs: [] };
+  /** index -> [[start, end], ...]; one block owns one list, never two. */
+  const blockIntervals = new Map();
   let first = null;
   let last = null;
   let pendingEnd = 0; // fallback end for messages without block-end chunks
+
+  const addInterval = (index, start, end) => {
+    if (typeof start !== "number" || typeof end !== "number" || end <= start) return;
+    if (!blockIntervals.has(index)) blockIntervals.set(index, []);
+    blockIntervals.get(index).push([start, end]);
+  };
 
   for (const entry of stream) {
     if (entry.type === "chunk" && entry.chunk !== undefined) {
@@ -134,7 +149,6 @@ export function blockTiming(message) {
       } else if (chunk.type === "block-end") {
         const started = open.get(chunk.index);
         if (started && started.kind && typeof started.time === "number") {
-          total[started.kind] += Math.max(0, entry.time - started.time);
           blockSpans.set(chunk.index, [started.time, entry.time]);
         }
         open.delete(chunk.index);
@@ -159,7 +173,7 @@ export function blockTiming(message) {
         deltaSeen.add(entry.index);
         let at = entry.time0;
         for (const d of entry.dt) {
-          if (typeof d === "number" && d > 0) intervals[kind].push([at, at + d]);
+          if (typeof d === "number" && d > 0) addInterval(entry.index, at, at + d);
           at += typeof d === "number" ? d : 0;
         }
       }
@@ -175,21 +189,29 @@ export function blockTiming(message) {
 
   // Messages whose stream was interrupted keep their blocks open: attribute the
   // tail to the kind that never closed instead of dropping the time.
+  // A block that has a real block-start/block-end pair owns that interval: deltas
+  // measure characters, not the block's wall time (they omit the silence between
+  // deltas). Blocks without a pair fall back to their deltas.
+  for (const [index, span] of blockSpans) blockIntervals.set(index, [[span[0], span[1]]]);
   if (pendingEnd > 0) {
     for (const [index, started] of open) {
-      if (started.kind && typeof started.time === "number") {
-        total[started.kind] += Math.max(0, pendingEnd - started.time);
-        intervals[started.kind].push([started.time, pendingEnd]);
-        deltaSeen.add(index);
+      if (started.kind && typeof started.time === "number" && !deltaSeen.has(index) && !blockSpans.has(index)) {
+        addInterval(index, started.time, pendingEnd);
       }
     }
   }
 
-  // A block that streamed deltas gets its interval from the deltas; one that did
-  // not falls back to its block-start/block-end pair.
-  for (const [index, span] of blockSpans) {
-    const kind = kinds.get(index);
-    if (kind && !deltaSeen.has(index)) intervals[kind].push(span);
+  // Per-kind clocks are the UNION of the block intervals: a block that streamed
+  // deltas must not also contribute its block-start/block-end pair (MET-R01).
+  const intervals = { reasoning: [], text: [], toolArgs: [] };
+  const total = { reasoning: 0, text: 0, toolArgs: 0 };
+  for (const [index, list] of blockIntervals) {
+    const kind = kinds.get(index) ?? BLOCK_KINDS[content[index]?.type] ?? null;
+    if (!kind) continue;
+    intervals[kind].push(...list);
+  }
+  for (const kind of ["reasoning", "text", "toolArgs"]) {
+    total[kind] = unionMs(intervals[kind]);
   }
 
   // Final content blocks supply a length only where the stream did not.
@@ -216,161 +238,480 @@ export function blockTiming(message) {
 }
 
 /** Per-session figures. Independent of any other session. */
+/**
+ * Measurement of one session.
+ *
+ * Every clock is a sum of intervals inside this session, in milliseconds:
+ *   turnSpans   turn/start -> turn/end (a turn with no end closes at its own
+ *               last event and is reported as unfinished, never at the
+ *               session's end — that is how a 21-hour gap used to appear).
+ *   modelMs     step/start -> assistant/message, decomposed into TTFT (first
+ *               streamed block), streaming (first block -> last block),
+ *               finalization (last block -> message) and provider silence.
+ *   toolMs      tool/call -> tool/result by callId; waits are kept apart.
+ *   jobMs       job/registered -> job/settled, from `startedAt` when the log
+ *               carries it; a `job:` row is visibility only (the underlying
+ *               tool/call is already timed), so it is never added to toolMs.
+ *
+ * A span over `maxSpanMs` is classified, never dropped: it is listed in
+ * `longSpans` and still counted. `setExcludeOverSpan(true)` restores the old
+ * exclusion for historic comparisons only.
+ *
+ * Pairs that never close are counted in `unfinished` with the open time they
+ * had reached, which is an upper bound and stays out of the totals.
+ */
 export function analyseSession(events) {
-  const session = { steps: 0, turns: 0, modelMs: [], ttftMs: [], reasoningMs: 0, textMs: 0, toolArgsMs: 0, reasoningChars: 0, answerChars: 0, toolArgsChars: 0, charsByStep: [], charsFromContentBlocks: 0, out: 0, input: 0, cache: 0, waitsMs: 0, tools: new Map(), models: new Map(), excluded: { steps: 0, toolPairs: 0 }, excludedSpans: [], workIntervals: [], spans: [], turnSpans: [], firstAt: null, lastAt: null };
-  let turnOpen = null;
+  let turns = 0;
+  let steps = 0;
+  const modelMs = [];
+  const ttftMs = [];
+  const streamMs = [];
+  const finalizeMs = [];
+  const modelWorkMs = [];
+  let reasoningMs = 0;
+  let textMs = 0;
+  let toolArgsMs = 0;
+  let reasoningChars = 0;
+  let answerChars = 0;
+  let toolArgsChars = 0;
+  let charsFromContentBlocks = 0;
+  const charsByStep = [];
+  let out = 0;
+  let input = 0;
+  let cache = 0;
+  let waits = 0;
+  const waitsByTool = new Map();
+  const toolMsBy = new Map();
+  const models = new Map();
+  const excluded = { steps: 0, toolPairs: 0, invalid: 0 };
+  const excludedSpans = [];
+  const longSpans = [];
+  const invalidSpans = [];
+  const pairViolations = [];
+  const streamSamples = [];
+  const unpaired = { results: 0, messages: 0, settlements: 0, stepMismatch: 0 };
+  const unfinished = { steps: 0, tools: 0, jobs: 0, turns: 0, ms: 0, open: [] };
+  // Block times are only trusted when the step they belong to is confirmed by a
+  // matching `step/start` (MET-R04, round 2). An unmatched message keeps its
+  // usage and characters, but its block wall time must not enter reasoningMs /
+  // textMs / toolArgsMs of "completed steps"; it is reported here instead.
+  const unconfirmed = { blockMs: 0, messages: 0 };
+  const stepOpen = new Map();
+  const callOpen = new Map();
+  const jobOpen = new Map();
+  const turnOpen = new Map();
+  const turnLast = new Map();
+  const workIntervals = [];
+  const spans = [];
+  const turnSpans = [];
+  let firstAt = null;
+  let lastAt = null;
+  let seedEndAt = null;
+  let currentTurn = null;
+  let seq = 0;
 
-  const stepStart = new Map();
-  const callAt = new Map();
-  const callName = new Map();
-  const jobAt = new Map();
-  const jobName = new Map();
-  const toolMs = new Map(); // name -> ms (from tool/call pairs)
-  let modelKey = null;
+  const touchTurn = (turnKey, at) => {
+    if (turnKey === null || turnKey === undefined || at === null) return;
+    const seen = turnLast.get(turnKey);
+    if (seen === undefined || at > seen) turnLast.set(turnKey, at);
+  };
 
-  const add = (map, key, ms) => map.set(key, (map.get(key) ?? 0) + ms);
+  const addTool = (name, ms) => {
+    toolMsBy.set(name, (toolMsBy.get(name) ?? 0) + ms);
+  };
 
-  for (const e of events) {
-    if (typeof e?.time === "number") {
-      session.lastAt = e.time;
+  /** Count a span in the sums, or explain why it was not counted. */
+  const classify = (ms, kind, label, counted, legacyName = label, id = null) => {
+    if (!Number.isFinite(ms) || ms < 0) {
+      excluded.invalid += 1;
+      if (kind === "step") excluded.steps += 1;
+      if (kind === "tool") excluded.toolPairs += 1;
+      invalidSpans.push({ kind, ms, label });
+      return false;
     }
-    switch (e.type) {
-      case "request/header": {
-        const cfg = e.data?.header?.config;
-        if (cfg?.model) modelKey = `${cfg.provider}/${cfg.model}/${cfg.reasoningEffort ?? "default"}`;
-        break;
+    if (ms <= maxSpanMs) return counted() !== false;
+    longSpans.push({ kind, ms, thresholdMs: maxSpanMs, label, id });
+    if (excludeOverSpan) {
+      if (kind === "step") excluded.steps += 1;
+      if (kind === "tool") excluded.toolPairs += 1;
+      // Old reports wrote `tool:pwsh` / `step`; keep that shape for the
+      // `--exclude-over-span` compatibility mode.
+      excludedSpans.push({
+        kind: legacyName && legacyName !== kind ? `${kind}:${legacyName}` : kind,
+        ms,
+        reason: `longer than the ${Math.round(maxSpanMs / 1000)}s --max-span window (excluded on request)`,
+      });
+      return false;
+    }
+    return counted() !== false;
+  };
+
+  for (const event of events) {
+    if (!event || typeof event !== "object") continue;
+    const data = event.data ?? {};
+    const at = typeof event.time === "number" ? event.time : null;
+    if (at !== null) {
+      if (firstAt === null || at < firstAt) firstAt = at;
+      if (lastAt === null || at > lastAt) lastAt = at;
+      // A turn's own last event: `data.turn` when the event names it, otherwise
+      // the turn that was running. `session/end-seed` marks a resume boundary,
+      // not activity of the turn it follows, so it never extends a turn.
+      if (typeof data.turn === "number") {
+        currentTurn = data.turn;
+        touchTurn(currentTurn, at);
+      } else if (event.type !== "session/end-seed") {
+        touchTurn(currentTurn, at);
       }
-      case "model/selection": {
-        const d = e.data ?? {};
-        if (d.model) modelKey = `${d.provider}/${d.model}/${d.reasoningEffort ?? "default"}`;
-        break;
+    }
+
+    // Turns come first: they own the clock a reader starts from.
+    if (event.type === "turn/start") {
+      turns += 1;
+      const turnKey = typeof data.turn === "number" ? data.turn : turns;
+      currentTurn = turnKey;
+      turnOpen.set(turnKey, { start: at, turn: turnKey });
+      touchTurn(turnKey, at);
+      continue;
+    }
+    if (event.type === "turn/end") {
+      const turnKey = typeof data.turn === "number" ? data.turn : [...turnOpen.keys()].pop();
+      const open = turnOpen.get(turnKey);
+      if (open) {
+        if (open.start !== null && at !== null) turnSpans.push([open.start, at]);
+        turnOpen.delete(turnKey);
+      } else {
+        unpaired.messages += 0;
       }
-      case "turn/start":
-        session.turns++;
-        turnOpen = e.time;
-        // The session span is measured from the first turn, not from the session
-        // record (whose time is the app start, minutes before the first prompt).
-        if (session.firstAt === null) session.firstAt = e.time;
-        break;
-      case "turn/end":
-        if (typeof turnOpen === "number" && e.time >= turnOpen) session.turnSpans.push([turnOpen, e.time]);
-        turnOpen = null;
-        break;
-      case "step/start":
-        session.steps++;
-        stepStart.set(`${e.data.turn}:${e.data.step}`, e.time);
-        break;
-      case "assistant/message": {
-        const key = `${e.data.turn}:${e.data.step}`;
-        const started = stepStart.get(key);
-        if (typeof started === "number") {
-          const span = e.time - started;
-          if (span < 0 || span > maxSpanMs) {
-            session.excluded.steps++;
-            session.excludedSpans.push({ kind: "step", ms: span });
-          } else {
-            session.modelMs.push(span);
-            session.workIntervals.push([started, e.time]);
-            session.spans.push([started, e.time, "model"]);
+      continue;
+    }
+
+    if (event.type === "step/start") {
+      steps += 1;
+      const turnKey = typeof data.turn === "number" ? data.turn : currentTurn;
+      const key = `${turnKey ?? "?"}:${data.step ?? "?"}`;
+      stepOpen.set(key, { key, start: at, turn: turnKey, step: data.step ?? null });
+      continue;
+    }
+
+    if (event.type === "assistant/message") {
+      const usage = data.usage;
+      if (usage) {
+        out += usage.outputTokens ?? 0;
+        input += usage.inputTokens ?? 0;
+        cache += usage.cacheReadTokens ?? 0;
+      }
+      // The key is `provider/model` from the message source, the way the report
+      // has always printed it; `model/selection` alone carries no per-step link.
+      const source = data.message?.source ?? {};
+      const modelKey =
+        typeof source.provider === "string" && typeof source.model === "string"
+          ? `${source.provider}/${source.model}`
+          : typeof data.model === "string"
+            ? data.model
+            : null;
+      if (modelKey) models.set(modelKey, (models.get(modelKey) ?? 0) + 1);
+      const turnKey = typeof data.turn === "number" ? data.turn : currentTurn;
+      const stepNo = typeof data.step === "number" ? data.step : null;
+      const key = `${turnKey ?? "?"}:${stepNo ?? "?"}`;
+      // A message pairs with the step it names. Falling back to "any open step of
+      // the turn" joined step 1 with step 2 (MET-R04); an explicit mismatch is
+      // diagnosed and left unpaired instead of being merged.
+      let open = stepNo !== null ? stepOpen.get(key) ?? null : null;
+      if (!open && stepNo === null) {
+        const candidates = [...stepOpen.values()].filter((o) => o.turn === turnKey);
+        if (candidates.length === 1) open = candidates[0];
+      }
+      if (!open && stepNo !== null) {
+        const mismatch = [...stepOpen.values()].find((o) => o.turn === turnKey && o.step !== null);
+        if (mismatch) {
+          unpaired.stepMismatch += 1;
+          if (pairViolations.length < 40) {
+            pairViolations.push({ expected: `${turnKey}:${mismatch.step}`, got: key, at });
           }
         }
-        const bt = blockTiming(e);
-        if (bt.ttft !== null && typeof started === "number") {
-          session.ttftMs.push(Math.max(0, bt.ttft - started));
-        }
-        session.reasoningMs += bt.reasoning;
-        session.textMs += bt.text;
-        session.toolArgsMs += bt.toolArgs;
-        session.reasoningChars += bt.chars.reasoning;
-        session.answerChars += bt.chars.text;
-        session.toolArgsChars += bt.chars.toolArgs;
-        session.charsFromContentBlocks += bt.charsFromContent;
-        session.charsByStep.push({
-          turn: e.data.turn,
-          step: e.data.step,
-          reasoningChars: bt.chars.reasoning,
-          answerChars: bt.chars.text,
-          toolArgsChars: bt.chars.toolArgs,
-        });
-        const u = e.data.usage ?? {};
-        session.out += u.outputTokens ?? 0;
-        session.input += u.inputTokens ?? 0;
-        session.cache += u.cacheReadTokens ?? 0;
-        const src = e.data.message?.source;
-        if (src?.model) {
-          const k = `${src.provider}/${src.model}`;
-          session.models.set(k, (session.models.get(k) ?? 0) + 1);
-        }
-        break;
       }
-      case "tool/call":
-        callAt.set(e.data.callId, e.time);
-        callName.set(e.data.callId, e.data.name);
-        break;
-      case "tool/result": {
-        // Newer logs carry the id both flat and inside the message; either may be
-        // the only one present, so all three shapes are accepted.
-        const id = e.data.toolCallId ?? e.data.message?.toolCallId ?? e.data.message?.source?.callId;
-        const started = callAt.get(id);
-        if (typeof started === "number") {
-          const name = callName.get(id) ?? "?";
-          const span = e.time - started;
-          if (span < 0 || span > maxSpanMs) {
-            session.excluded.toolPairs++;
-            session.excludedSpans.push({ kind: "tool:" + name, ms: span });
-          } else {
-            add(toolMs, name, span);
-            session.workIntervals.push([started, e.time]);
-            const isWait = WAIT_TOOLS.has(name);
-            session.spans.push([started, e.time, isWait ? "wait" : "tool"]);
-            if (isWait) session.waitsMs += span;
+      if (open) stepOpen.delete(open.key);
+      const bt = blockTiming(event);
+      const absorb = ({ blocks = true } = {}) => {
+        if (!bt) return;
+        if (blocks) {
+          reasoningMs += bt.reasoning ?? 0;
+          textMs += bt.text ?? 0;
+          toolArgsMs += bt.toolArgs ?? 0;
+        }
+        reasoningChars += bt.chars?.reasoning ?? 0;
+        answerChars += bt.chars?.text ?? 0;
+        toolArgsChars += bt.chars?.toolArgs ?? 0;
+        charsFromContentBlocks += bt.charsFromContent ?? 0;
+        if (charsByStep.length < 500) {
+          charsByStep.push({ turn: turnKey, step: data.step ?? null, chars: bt.chars ?? null });
+        }
+      };
+      if (!open) {
+        unpaired.messages += 1;
+        // An unmatched message still carries usage and characters: they are the
+        // provider's own report and must not vanish with the broken pair.
+        // Its block intervals are NOT confirmed by a step, so they are counted
+        // as unconfirmed diagnostics instead of model block metrics.
+        const blockIntervals = Object.values(bt?.intervals ?? {}).flat().filter((i) => Array.isArray(i));
+        unconfirmed.blockMs += mergeIntervals(blockIntervals).reduce((sum, [a, b]) => sum + (b - a), 0);
+        unconfirmed.messages += 1;
+        absorb({ blocks: false });
+        continue;
+      }
+      const span = at !== null && open.start !== null ? at - open.start : null;
+      const record = () => {
+        if (span !== null) {
+          modelMs.push(span);
+          // The step owns its whole interval: from step/start to the end of the
+          // stream. Overlap with a tool call is real (a background job may report
+          // while the model is still streaming), so the union counts it once.
+          spans.push([open.start, at, "model"]);
+          workIntervals.push([open.start, at, "model"]);
+          // The three periods add up to the step's model span exactly:
+          // TTFT + streaming + finalization. `modelWorkMs` is the part of
+          // streaming the log actually attributes to blocks; the rest is
+          // provider silence and is reported as such.
+          const blocks = Object.values(bt?.intervals ?? {}).flat().filter((i) => Array.isArray(i));
+          if (bt && typeof bt.ttft === "number" && blocks.length) {
+            const first = bt.ttft;
+            const last = typeof bt.end === "number" ? bt.end : Math.max(...blocks.map((i) => i[1]));
+            const ttft = Math.max(0, first - open.start);
+            const stream = Math.max(0, last - first);
+            const finalize = Math.max(0, at - last);
+            ttftMs.push(ttft);
+            streamMs.push(stream);
+            finalizeMs.push(finalize);
+            const work = Math.max(0, blocks.reduce((sum, [s, e]) => sum + Math.max(0, e - s), 0));
+            modelWorkMs.push(work);
+            // One sample per step that has a measured stream: decode speed is
+            // computed over exactly these steps, never over a mixed denominator.
+            streamSamples.push({ outputTokens: usage?.outputTokens ?? 0, streamMs: stream, workMs: work });
+            if (ttft + stream + finalize > span + 1) {
+              // Stream times that do not fit the step are log damage, not time.
+              invalidSpans.push({ kind: "block-overrun", ms: ttft + stream + finalize, label: key });
+            }
           }
         }
-        break;
+        absorb();
+      };
+      if (span === null) {
+        unpaired.messages += 1;
+        record();
+      } else {
+        classify(span, "step", `turn ${open.turn} step ${open.step}`, record, "step");
       }
-      case "job/registered":
-        jobAt.set(e.data.jobId, e.time);
-        jobName.set(e.data.jobId, e.data.kind ?? "job");
-        break;
-      case "job/settled": {
-        const started = jobAt.get(e.data.jobId);
-        if (typeof started === "number") {
-          const span = e.time - started;
-          if (span >= 0 && span <= maxSpanMs) add(toolMs, `job:${jobName.get(e.data.jobId) ?? "job"}`, span);
+      continue;
+    }
+
+    if (event.type === "tool/call") {
+      const id = data.callId ?? data.id ?? `#${seq++}`;
+      callOpen.set(id, {
+        start: at,
+        name: typeof data.name === "string" ? data.name : "unknown",
+        turn: typeof data.turn === "number" ? data.turn : currentTurn,
+        step: data.step ?? null,
+        wait: WAIT_TOOLS.has(data.name),
+        callId: id,
+      });
+      continue;
+    }
+
+    if (event.type === "tool/result") {
+      // The call id has lived in three places across log versions: a flat
+      // `toolCallId`, `message.toolCallId`, and `message.source.callId` (0.2.x).
+      const id = data.callId ?? data.toolCallId ?? data.message?.toolCallId ?? data.message?.source?.callId;
+      const open = id !== undefined ? callOpen.get(id) : undefined;
+      if (!open) {
+        unpaired.results += 1;
+        continue;
+      }
+      callOpen.delete(id);
+      if (open.start === null || at === null) {
+        unpaired.results += 1;
+        continue;
+      }
+      const ms = at - open.start;
+      const count = () => {
+        addTool(open.name, ms);
+        spans.push([open.start, at, open.wait ? "wait" : "tool"]);
+        workIntervals.push([open.start, at, open.wait ? "wait" : "tool"]);
+        if (open.wait) {
+          waits += ms;
+          waitsByTool.set(open.name, (waitsByTool.get(open.name) ?? 0) + ms);
         }
-        break;
+      };
+      const where = `step ${open.step ?? "?"} (${open.name})`;
+      classify(ms, "tool", where, count, open.name, open.callId);
+      continue;
+    }
+
+    if (event.type === "job/registered") {
+      const id = data.jobId;
+      if (id === undefined) continue;
+      const started = typeof data.startedAt === "number" ? data.startedAt : at;
+      // No raw label: `job.label` used to carry the command line (MET-R09). The
+      // job id and kind are diagnostic identifiers, the numbers stay verbatim.
+      jobOpen.set(id, { start: started, at, kind: data.kind ?? "job", jobId: id });
+      continue;
+    }
+
+    if (event.type === "job/settled") {
+      const id = data.jobId;
+      const open = id !== undefined ? jobOpen.get(id) : undefined;
+      if (!open) {
+        unpaired.settlements += 1;
+        continue;
       }
-      default:
-        break;
+      jobOpen.delete(id);
+      if (open.start === null || at === null) {
+        unpaired.settlements += 1;
+        continue;
+      }
+      const ms = at - open.start;
+      classify(ms, "job", `job ${open.kind}`, () => addTool(`job:${open.kind}`, ms), undefined, open.jobId);
+      continue;
+    }
+
+    if (event.type === "session/end-seed") {
+      // A resume boundary: what follows belongs to the new epoch and must not
+      // extend the turn that was open when the session stopped (MET-R03).
+      seedEndAt = at;
+      for (const [turnKey, open] of turnOpen) {
+        // The time boundary is kept, but the closure is artificial: no
+        // `turn/end` ever arrived, so the turn must stay visible as unfinished
+        // instead of the session reading `complete` (MET-R03, round 2).
+        const openMs = open.start !== null && at !== null ? Math.max(0, at - open.start) : null;
+        if (openMs !== null) turnSpans.push([open.start, at]);
+        unfinished.turns += 1;
+        unfinished.ms += openMs ?? 0;
+        unfinished.open.push({ kind: "turn", key: turnKey, startMs: open.start, endMs: at, openMs, closedBy: "session/end-seed" });
+        turnOpen.delete(turnKey);
+      }
+      currentTurn = null;
+      continue;
     }
   }
 
-  // A turn with no turn/end (the app was closed mid-turn) still has a gross span.
-  if (typeof turnOpen === "number" && typeof session.lastAt === "number" && session.lastAt > turnOpen) {
-    session.turnSpans.push([turnOpen, session.lastAt]);
+  // Close what the log left open. Each open span ends at the last event that
+  // could still belong to it — an upper bound, reported and kept out of totals.
+  const closeAt = (at, fallback) => (at ?? lastAt ?? fallback);
+  for (const [turnKey, open] of turnOpen) {
+    const end = closeAt(turnLast.get(turnKey), open.start);
+    if (open.start !== null && end !== null && end >= open.start) turnSpans.push([open.start, end]);
+    const openMs = open.start !== null && end !== null ? Math.max(0, end - open.start) : null;
+    unfinished.turns += 1;
+    unfinished.ms += openMs ?? 0;
+    unfinished.open.push({ kind: "turn", key: turnKey, startMs: open.start, endMs: end, openMs });
   }
+  for (const open of stepOpen.values()) {
+    const end = closeAt(turnLast.get(open.turn), open.start);
+    const openMs = open.start !== null && end !== null ? Math.max(0, end - open.start) : null;
+    unfinished.steps += 1;
+    unfinished.ms += openMs ?? 0;
+    unfinished.open.push({ kind: "step", key: open.key, startMs: open.start, endMs: end, openMs });
+  }
+  for (const [id, open] of callOpen) {
+    const openMs = open.start !== null && lastAt !== null ? Math.max(0, lastAt - open.start) : null;
+    unfinished.tools += 1;
+    unfinished.ms += openMs ?? 0;
+    unfinished.open.push({ kind: "tool", key: String(id), name: open.name, startMs: open.start, endMs: lastAt, openMs });
+  }
+  for (const [id, open] of jobOpen) {
+    const openMs = open.start !== null && lastAt !== null ? Math.max(0, lastAt - open.start) : null;
+    unfinished.jobs += 1;
+    unfinished.ms += openMs ?? 0;
+    unfinished.open.push({ kind: "job", key: String(id), name: open.kind, startMs: open.start, endMs: lastAt, openMs });
+  }
+  unfinished.open.sort((a, b) => (b.openMs ?? 0) - (a.openMs ?? 0));
 
-  session.toolMsBy = toolMs;
-  session.modelKey = modelKey;
-  return session;
+  return {
+    steps,
+    turns,
+    // Honest one-word summary: a log whose pairs or turns never closed is not a
+    // complete measurement, and the report must say so before summarising it.
+    status:
+      unfinished.turns + unfinished.steps + unfinished.tools + unfinished.jobs > 0
+        ? "unfinished"
+        : turns === 0
+          ? "empty"
+          : "complete",
+    modelMs,
+    ttftMs,
+    streamMs,
+    finalizeMs,
+    modelWorkMs,
+    streamSamples,
+    reasoningMs,
+    textMs,
+    toolArgsMs,
+    reasoningChars,
+    answerChars,
+    toolArgsChars,
+    charsByStep,
+    charsFromContentBlocks,
+    out,
+    input,
+    cache,
+    waitsMs: waits,
+    waitsByTool,
+    toolMsBy,
+    models,
+    excluded,
+    excludedSpans,
+    longSpans,
+    invalidSpans,
+    pairViolations,
+    unpaired,
+    unconfirmed,
+    unfinished,
+    workIntervals,
+    spans,
+    turnSpans,
+    seedEndAt,
+    firstAt,
+    lastAt,
+  };
+}
+
+/** Merge `[start, end]` pairs into disjoint, sorted intervals. */
+export function mergeIntervals(intervals) {
+  const sorted = intervals.filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
+  const out = [];
+  for (const [a, b] of sorted) {
+    const last = out[out.length - 1];
+    if (!last || a > last[1]) out.push([a, b]);
+    else if (b > last[1]) last[1] = b;
+  }
+  return out;
 }
 
 /** Length of the union of intervals: overlapping parallel work counts once. */
 export function unionMs(intervals) {
-  if (intervals.length === 0) return 0;
-  const sorted = [...intervals].sort((a, b) => a[0] - b[0]);
-  let total = 0;
-  let [start, end] = sorted[0];
-  for (const [from, to] of sorted.slice(1)) {
-    if (from > end) {
-      total += end - start;
-      start = from;
-      end = to;
-    } else if (to > end) {
-      end = to;
+  return mergeIntervals(intervals).reduce((sum, [from, to]) => sum + (to - from), 0);
+}
+
+/**
+ * The parts of `spans` that fall outside every `blocker` interval, keeping the
+ * kind. Used to split a tool span that started inside a turn and ended outside
+ * it, so "inside the turn" and "overhang" never overlap (MET-R02).
+ */
+export function subtractSegments(spans, blockers) {
+  const blocked = mergeIntervals(blockers);
+  const out = [];
+  for (const [start, end, kind] of spans) {
+    if (!(end > start)) continue;
+    let cursor = start;
+    for (const [b0, b1] of blocked) {
+      if (b1 <= cursor) continue;
+      if (b0 >= end) break;
+      if (b0 > cursor) out.push([cursor, Math.min(b0, end), kind]);
+      cursor = Math.max(cursor, b1);
+      if (cursor >= end) break;
     }
+    if (cursor < end) out.push([cursor, end, kind]);
   }
-  return total + (end - start);
+  return out;
 }
 
 /**
@@ -440,15 +781,26 @@ const secs = (ms) => (ms / 1000).toFixed(1) + "s";
 export function aggregate(sessions) {
   const modelAll = [];
   const ttftAll = [];
+  const streamAll = [];
+  const finalizeAll = [];
+  const workAll = [];
+  let streamTokens = 0;
   const tools = new Map();
   const models = new Map();
   const excluded = { steps: 0, toolPairs: 0 };
   const excludedSpans = [];
   const workIntervals = [];
   const spans = [];
+  const longSpans = [];
+  const invalidSpans = [];
+  const unpaired = { results: 0, messages: 0, settlements: 0, stepMismatch: 0 };
+  const unconfirmed = { blockMs: 0, messages: 0 };
+  const unfinished = { steps: 0, tools: 0, jobs: 0, turns: 0, ms: 0, open: [] };
   let steps = 0, turns = 0, reasoning = 0, text = 0, toolArgs = 0, out = 0, input = 0, cache = 0, waits = 0;
   let reasoningChars = 0, answerChars = 0, toolArgsChars = 0, charsFromContent = 0;
   let sumTurnSpans = 0, span = 0;
+  let insideTurnMs = 0, overhangMs = 0;
+  const overhangByKind = { model: 0, tool: 0, wait: 0 };
   for (const s of sessions) {
     steps += s.steps;
     turns += s.turns;
@@ -466,17 +818,46 @@ export function aggregate(sessions) {
     excluded.steps += s.excluded?.steps ?? 0;
     excluded.toolPairs += s.excluded?.toolPairs ?? 0;
     excludedSpans.push(...(s.excludedSpans ?? []));
+    longSpans.push(...(s.longSpans ?? []));
+    invalidSpans.push(...(s.invalidSpans ?? []));
+    for (const k of Object.keys(unpaired)) unpaired[k] += s.unpaired?.[k] ?? 0;
+    unconfirmed.blockMs += s.unconfirmed?.blockMs ?? 0;
+    unconfirmed.messages += s.unconfirmed?.messages ?? 0;
+    if (s.unfinished) {
+      for (const k of ["steps", "tools", "jobs", "turns", "ms"]) unfinished[k] += s.unfinished[k] ?? 0;
+      unfinished.open.push(...(s.unfinished.open ?? []));
+    }
     workIntervals.push(...(s.workIntervals ?? []));
     spans.push(...(s.spans ?? []));
     for (const [a, b] of s.turnSpans ?? []) sumTurnSpans += b - a;
+    // Time balance: gross = insideTurn + turnOnly; covered = insideTurn + overhang.
+    // The intersection of the turn union and the span union is computed from the
+    // three union lengths, so a tool span that starts inside a turn and ends
+    // after it is split exactly instead of inflating covered silently (MET-R02).
+    const turnUnion = mergeIntervals(s.turnSpans ?? []);
+    const spanUnion = mergeIntervals((s.spans ?? []).map(([a, b]) => [a, b]));
+    const bothUnion = mergeIntervals([...turnUnion, ...spanUnion]);
+    const unionLength = (u) => u.reduce((sum, [a, b]) => sum + (b - a), 0);
+    insideTurnMs += unionLength(turnUnion) + unionLength(spanUnion) - unionLength(bothUnion);
+    const outside = subtractSegments(s.spans ?? [], turnUnion);
+    const outsideCov = coverage(outside);
+    overhangMs += outsideCov.covered;
+    for (const k of Object.keys(overhangByKind)) overhangByKind[k] += outsideCov.byKind[k] ?? 0;
     if (typeof s.firstAt === "number" && typeof s.lastAt === "number") span += Math.max(0, s.lastAt - s.firstAt);
     modelAll.push(...s.modelMs);
     ttftAll.push(...s.ttftMs);
+    streamAll.push(...(s.streamMs ?? []));
+    finalizeAll.push(...(s.finalizeMs ?? []));
+    workAll.push(...(s.modelWorkMs ?? []));
+    for (const sample of s.streamSamples ?? []) streamTokens += sample.outputTokens ?? 0;
     for (const [k, v] of s.toolMsBy) tools.set(k, (tools.get(k) ?? 0) + v);
     for (const [k, v] of s.models) models.set(k, (models.get(k) ?? 0) + v);
   }
   const model = stats(modelAll);
   const ttft = stats(ttftAll);
+  const stream = stats(streamAll);
+  const finalize = stats(finalizeAll);
+  const work = stats(workAll);
   const toolRows = [...tools].map(([name, ms]) => ({ name, ms })).sort((a, b) => b.ms - a.ms);
   // Waits are a subset of tool time (ask_user_question is a tool), so work time
   // subtracts them instead of adding them on top. `job:*` entries describe
@@ -506,6 +887,19 @@ export function aggregate(sessions) {
   }
   const gross = sumTurnSpans;
   const active = cov.covered - cov.waitOnly;
+  const inside = Math.min(insideTurnMs, cov.covered);
+  const gap = gross - cov.covered;
+  const attribution = {
+    grossMs: round(gross),
+    insideTurnMs: round(inside),
+    turnOnlyMs: round(gross - inside),
+    coveredMs: round(cov.covered),
+    overhangMs: round(cov.covered - inside),
+    // Signed on purpose: work that starts inside a turn and ends after it makes
+    // covered larger than gross, so the difference is negative.
+    grossCoveredGapMs: round(gap),
+    identity: "gross = insideTurn + turnOnly; covered = insideTurn + overhang; gross - covered = grossCoveredGapMs",
+  };
   const ratios = {
     "model/covered": [model.sum, cov.covered],
     "reasoning/covered": [reasoning, cov.covered],
@@ -521,6 +915,12 @@ export function aggregate(sessions) {
   const denominators = { ...pct, "reasoning/blockTime": reasoning + text + toolArgs > 0 ? +(reasoning / (reasoning + text + toolArgs)).toFixed(3) : null };
   return {
     sessions: sessions.length,
+    status:
+      unfinished.turns + unfinished.steps + unfinished.tools + unfinished.jobs > 0
+        ? "unfinished"
+        : turns === 0
+          ? "empty"
+          : "complete",
     turns,
     steps,
     stepsPerTurn: turns ? +(steps / turns).toFixed(2) : null,
@@ -528,7 +928,31 @@ export function aggregate(sessions) {
     coveredMs: round(cov.covered),
     waitOnlyMs: round(cov.waitOnly),
     activeMs: round(active),
+    // LEGACY (kept for old reports and --compare): max(0, gross - covered).
+    // When work outlives its turn this is 0 by construction and hides the
+    // negative gap; read `attribution.grossCoveredGapMs` instead (MET-R02).
     unattributedMs: round(Math.max(0, gross - cov.covered)),
+    attribution,
+    // Time balance (MET-R02): the turn union and the covered union always have
+    // an exact intersection; the two identities below are printed so a reader
+    // can check that no minute is counted twice or lost.
+    insideTurnMs: round(inside),
+    overhangMs: round(Math.max(0, cov.covered - inside)),
+    overhangByKind: {
+      model: round(overhangByKind.model),
+      tool: round(overhangByKind.tool),
+      wait: round(overhangByKind.wait),
+    },
+    turnOnlyMs: round(Math.max(0, gross - inside)),
+    balance: {
+      grossMs: round(gross),
+      insideTurnMs: round(inside),
+      turnOnlyMs: round(Math.max(0, gross - inside)),
+      coveredMs: round(cov.covered),
+      overhangMs: round(Math.max(0, cov.covered - inside)),
+      grossCoveredGapMs: round(gap),
+      identity: "gross = insideTurn + turnOnly; covered = insideTurn + overhang; gross - covered = grossCoveredGapMs",
+    },
     buckets: {
       modelOnlyMs: round(cov.pure.model),
       toolOnlyMs: round(cov.pure.tool),
@@ -570,34 +994,52 @@ export function aggregate(sessions) {
     workMs: round(model.sum + toolSum - waits),
     excluded,
     excludedSpans: excludedSpans.map((s) => ({ kind: s.kind, ms: round(s.ms) })).slice(0, 40),
+    excludedSpanTotal: excludedSpans.length,
+    excludedSpansListed: Math.min(40, excludedSpans.length),
+    excludedSpansTruncated: excludedSpans.length > 40,
+    longSpans: longSpans.map((s) => ({ kind: s.kind, ms: round(s.ms), thresholdMs: s.thresholdMs, label: s.label, id: s.id ?? null })).slice(0, 40),
+    longSpansTotal: longSpans.length,
+    longSpansListed: Math.min(40, longSpans.length),
+    longSpansTruncated: longSpans.length > 40,
+    invalidSpans: invalidSpans.slice(0, 40),
+    invalidSpansTotal: invalidSpans.length,
+    invalidSpansListed: Math.min(40, invalidSpans.length),
+    invalidSpansTruncated: invalidSpans.length > 40,
+    unpaired,
+    unconfirmed: {
+      blockMs: round(unconfirmed.blockMs),
+      messages: unconfirmed.messages,
+      note: "block wall time of assistant messages whose step/start is missing or mismatched; usage and characters are still counted",
+    },
+    unfinished: (() => {
+      const open = unfinished.open.sort((a, b) => (b.openMs ?? 0) - (a.openMs ?? 0));
+      return {
+        ...unfinished,
+        open: open.slice(0, 40),
+        openTotal: open.length,
+        openListed: Math.min(40, open.length),
+        openTruncated: open.length > 40,
+      };
+    })(),
     tokens: { input, cacheRead: cache, output: out, cacheHitRatio: input + cache > 0 ? +((cache / (input + cache)).toFixed(3)) : null },
     outTokensPerStep: steps ? round(out / steps) : null,
-    decodeTokensPerSec: model.n && ttft.mean ? round(((out / steps) / Math.max(0.001, (model.mean - ttft.mean) / 1000))) : null,
+    // Stream/finalization split (MET-R01): the three periods add up to the model
+    // span, and provider silence is the remainder of streaming not attributed to
+    // a block.
+    streamMs: { n: stream.n, sum: round(stream.sum), mean: round(stream.mean), median: round(stream.median), p90: round(stream.p90) },
+    finalizeMs: { n: finalize.n, sum: round(finalize.sum), mean: round(finalize.mean), median: round(finalize.median), p90: round(finalize.p90) },
+    modelWorkMs: { n: work.n, sum: round(work.sum), mean: round(work.mean), median: round(work.median), p90: round(work.p90) },
+    // Decode speed over exactly the steps that carry a measured stream: the
+    // denominator is their streamed time, the numerator their output tokens.
+    decodeTokensPerSec: stream.n && stream.sum > 0 ? round(streamTokens / (stream.sum / 1000)) : null,
+    decodeSample: { steps: stream.n, outputTokens: streamTokens, streamMs: round(stream.sum) },
     models: Object.fromEntries(models),
     tools: toolRows.filter((t) => !t.name.startsWith("job:")),
     jobs: toolRows.filter((t) => t.name.startsWith("job:")),
   };
 }
 
-export function findSessionFiles(dir) {
-  const found = [];
-  const walk = (current) => {
-    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
-      const full = path.join(current, entry.name);
-      if (entry.isDirectory()) walk(full);
-      else if (/^session\.v\d+\.jsonl(\.zstd)?$/.test(entry.name)) {
-        found.push({ file: full, mtime: fs.statSync(full).mtimeMs });
-      }
-    }
-  };
-  if (!fs.existsSync(dir)) return [];
-  walk(dir);
-  return found.sort((a, b) => a.mtime - b.mtime);
-}
 
-export function defaultSessionsDir() {
-  return path.join(os.homedir(), ".dsh", "sessions");
-}
 
 export function collect({ dir, limit, since, after } = {}) {
   const sessionsDir = dir ?? defaultSessionsDir();
@@ -614,13 +1056,26 @@ export function collect({ dir, limit, since, after } = {}) {
     if (Number.isNaN(from)) throw new Error("bad --after timestamp: " + after);
     files = files.filter((f) => f.mtime >= from);
   }
-  if (limit) files = files.slice(-limit);
-  const sessions = [];
+  // One session per DIRECTORY, not per file: a session that was recompressed
+  // holds both `session.v4.jsonl` and `session.v4.jsonl.zstd`, and reading each
+  // file as its own session counted that session's whole time twice.
+  const byDir = new Map();
   for (const f of files) {
+    const dir = path.dirname(f.file);
+    if (!byDir.has(dir)) byDir.set(dir, []);
+    byDir.get(dir).push(f);
+  }
+  // --limit applies to SESSIONS, so it must cut directories, not files: slicing
+  // the file list first let one recompressed session consume two of the N slots
+  // and silently dropped another session (MET-R07).
+  let dirs = [...byDir.keys()];
+  if (limit) dirs = dirs.slice(-limit);
+  const sessions = [];
+  for (const dir of dirs) {
     try {
-      sessions.push(analyseSession(readEvents(f.file)));
+      sessions.push(analyseSession(loadSession(dir).events));
     } catch (error) {
-      process.stderr.write(`skip ${path.basename(path.dirname(f.file))}: ${error.message}\n`);
+      process.stderr.write(`skip ${path.basename(dir)}: ${error.message}\n`);
     }
   }
   return sessions;
@@ -635,7 +1090,11 @@ function printHuman(agg) {
   line("covered (union)", secs(agg.coveredMs));
   line("  wait only", secs(agg.waitOnlyMs));
   line("  active work", secs(agg.activeMs));
-  line("unattributed", secs(agg.unattributedMs) + "  (gross - covered)");
+  line("unattributed", secs(agg.unattributedMs) + "  (legacy: max(0, gross - covered))");
+  line("gross-covered gap", secs(agg.attribution?.grossCoveredGapMs) + "  (signed; negative = work outlived its turn)");
+  if ((agg.unconfirmed?.blockMs ?? 0) > 0) {
+    line("unconfirmed blocks", secs(agg.unconfirmed.blockMs) + "  (messages without a matching step; not in block metrics)");
+  }
   console.log("covered, disjoint (sums to covered):");
   line("  model only", secs(agg.buckets.modelOnlyMs));
   line("  tool only", secs(agg.buckets.toolOnlyMs));

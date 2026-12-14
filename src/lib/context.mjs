@@ -44,7 +44,9 @@ export function contextOf(events) {
     // Workspace instructions arrive as a `<system-reminder>` user message, so the
     // rule blocks are counted over both message kinds.
     projectRulesBlocks: allTexts.filter((t) => t.includes("Project rules")).length,
+    projectRulesChars: allTexts.filter((t) => t.includes("Project rules")).reduce((sum, t) => sum + t.length, 0),
     agentsMdBlocks: allTexts.filter((t) => t.includes("Instructions from: AGENTS.md")).length,
+    agentsMdChars: allTexts.filter((t) => t.includes("Instructions from: AGENTS.md")).reduce((sum, t) => sum + t.length, 0),
     instructionReminderChars: allTexts
       .filter((t) => t.includes("workspace instructions may be relevant"))
       .reduce((sum, t) => sum + t.length, 0),

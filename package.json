@@ -1,8 +1,10 @@
 {
   "name": "dsh-meter",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Measure what a DeepSeek Harness session actually costs: clocks, tokens, tool surface, PTC containers, compactions.",
   "license": "MIT",
+  "author": "mortvyyded",
+  "homepage": "https://github.com/mortvyyded/dsh-performance-lab#readme",
   "type": "module",
   "bin": {
     "dsh-meter": "bin/dsh-meter.mjs"
@@ -19,6 +21,7 @@
     "README.md",
     "README.ru.md",
     "LICENSE",
+    "LICENSE-DOCS",
     "THIRD_PARTY_NOTICES.md",
     "CHANGELOG.md"
   ],
@@ -43,10 +46,13 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/dsh-performance-lab/dsh-performance-lab.git"
+    "url": "git+https://github.com/mortvyyded/dsh-performance-lab.git"
   },
   "bugs": {
-    "url": "https://github.com/dsh-performance-lab/dsh-performance-lab/issues"
+    "url": "https://github.com/mortvyyded/dsh-performance-lab/issues"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "devDependencies": {},
   "dependencies": {}

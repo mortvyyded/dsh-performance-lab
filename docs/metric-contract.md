@@ -21,17 +21,23 @@ file disagree.
 | metric | definition |
 |---|---|
 | `grossMs` | sum of `turn/start → turn/end`. Time between turns is not part of any turn and is not counted. |
-| `coveredMs` | union of all model and tool spans inside turns, computed per session, then summed. Parallel calls count once. |
+| `coveredMs` | union of all model and tool spans in the session, inside and outside turns, computed per session, then summed. Parallel calls count once. Time outside every turn is the overhang. |
 | `activeMs` | `coveredMs` minus time spent waiting on a human (`ask_user_question`, `wait_agent`). |
 | `waitOnlyMs` | the part of `coveredMs` that is only waiting on a human. |
-| `unattributedMs` | `grossMs − coveredMs`. Inside a turn, covered by nothing measured. |
+| `unattributedMs` | **LEGACY**: `max(0, grossMs − coveredMs)`. Kept so old reports and `--compare` stay readable. When a tool step starts inside a turn and ends after it, `coveredMs > grossMs` and this field is `0` by construction — it does not mean "everything attributed". Read `attribution.grossCoveredGapMs` instead. |
+| `attribution.grossCoveredGapMs` | `grossMs − coveredMs`, **signed**. Negative exactly in the overhang case above; the report prints it next to the legacy field. |
+| `insideTurnMs` | `union(turn spans) ∩ union(model and tool spans)`; `grossMs = insideTurnMs + turnOnlyMs`, `coveredMs = insideTurnMs + overhangMs`. |
+| `overhangMs` | covered time outside every turn span (split by kind in `overhangByKind`), never dropped. |
+| `turnOnlyMs` | turn spans with no measured span inside them. |
+| `unconfirmedBlockMs` | wall time of `block-start → block-end` in assistant messages whose `turn:step` has no matching `step/start`. It is reported, **not** added to `reasoningMs`/`textMs`/`toolArgsMs`: those describe completed steps only. Usage and characters of such a message are still counted. |
+| `syntheticSeedTurns` | count of turns closed by `session/end-seed`. The span `[turn/start, end-seed]` is kept in `grossMs`, but the closure is artificial and the turn stays in `unfinished.open` with `closedBy: "session/end-seed"` so the session reads `unfinished`, not `complete`. |
 | `modelMs` | sum of `step/start → assistant/message`. |
 | `reasoningMs`, `textMs`, `toolArgsMs` | parts of `modelMs` attributed to the block kinds of the same step. |
 | `toolSumMs` | sum of `tool/call → tool/result` spans. Overlaps are counted once per call; a `job:*` row is visibility only and is never added again. |
 | `toolUnionMs` | union of the same spans. This is the wall-clock view of tool time. |
 | `duplicationMs` | `max(0, modelMs + toolSumMs − coveredMs)`: how much of the sum is overlapping. |
 | `ttftMs` | first `block-start` of a step minus `step/start`, reported as median and p90. |
-| `excludedSpans` | spans longer than `--max-span`, excluded from every sum and listed with their kind and length. |
+| `excludedSpans` | LEGACY mode only (`--exclude-over-span`): spans longer than `--max-span`, excluded from every sum. With the default policy a long span is **kept** in every sum and listed in `longSpans` (with `longSpansTotal`/`longSpansListed`/`longSpansTruncated`); `--max-span` is a detector, not a filter. |
 
 A turn that never ends is closed at the last event time, and the session is flagged.
 This is a fallback, not a measurement.

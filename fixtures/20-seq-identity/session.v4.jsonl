@@ -1,0 +1,7 @@
+{"type":"session","time":1767225600000,"data":{"delegationDepth":0}}
+{"type":"request/header","time":1767225600000,"data":{"header":{"config":{"provider":"example-provider","model":"example-model","reasoningEffort":"high"},"tools":[{"name":"read","description":"xxxxxxxxxxxxxxxxxxxx","inputSchema":{"type":"object","properties":{"value":{"type":"string"}},"required":["value"]}},{"name":"write","description":"xxxxxxxxxxxxxxxxxxxx","inputSchema":{"type":"object","properties":{"value":{"type":"string"}},"required":["value"]}},{"name":"pwsh","description":"xxxxxxxxxxxxxxxxxxxx","inputSchema":{"type":"object","properties":{"value":{"type":"string"}},"required":["value"]}}],"delegationDepth":0}}}
+{"type":"turn/start","time":1767225600000}
+{"type":"step/start","time":1767225600010,"seq":1,"data":{"turn":1,"step":1}}
+{"type":"step/start","time":1767225600010,"seq":2,"data":{"turn":1,"step":1}}
+{"type":"assistant/message","time":1767225600500,"data":{"turn":1,"step":1,"usage":{"inputTokens":1,"outputTokens":1},"message":{"content":[],"source":{"provider":"example-provider","model":"example-model"}},"stream":[]}}
+{"type":"turn/end","time":1767225600600}
