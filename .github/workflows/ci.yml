@@ -66,8 +66,10 @@ jobs:
           cd "$RUNNER_TEMP/consumer"
           npm init -y >/dev/null
           npm install --no-audit --no-fund "$tarball" >/dev/null
-          node node_modules/dsh-meter/bin/dsh-meter.mjs session \
-            "$GITHUB_WORKSPACE/fixtures/01-basic" | head -n 5
+          # The installed command, not `node <path>`: the shim execs the entry point and
+          # therefore needs its shebang, which `node <path>` supplies by itself.
+          ./node_modules/.bin/dsh-meter session "$GITHUB_WORKSPACE/fixtures/01-basic" | head -n 5
+          node node_modules/dsh-meter/bin/dsh-meter.mjs contract | head -n 5
       - name: Runs from an unrelated working directory
         shell: bash
         run: |

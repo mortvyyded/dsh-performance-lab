@@ -197,12 +197,13 @@
       "file": "session.v4.jsonl",
       "compressed": false,
       "expect": {
-        "excludedToolPairs": 1,
-        "excludedSpanKind": "tool:pwsh",
-        "excludedSpanMs": 700000,
-        "toolSumMs": 500,
+        "excludedToolPairs": 0,
+        "longSpanCount": 1,
+        "longSpanKind": "tool",
+        "longSpanMs": 700000,
+        "toolSumMs": 700500,
         "grossMs": 702000,
-        "coveredMs": 1500
+        "coveredMs": 701500
       }
     },
     {
@@ -236,6 +237,142 @@
         "coveredMs": 2000,
         "modelMsSum": 2000,
         "startingContextTokens": 2000
+      }
+    },
+    {
+      "dir": "13-many-long-spans",
+      "purpose": "45 long spans: exact count, capped list",
+      "coversRequirement": [
+        13
+      ],
+      "file": "session.v4.jsonl",
+      "compressed": false,
+      "expect": {
+        "grossMs": 270900000,
+        "longSpansTotal": 45,
+        "longSpansListed": 40,
+        "longSpansTruncated": true,
+        "longSpanCount": 45,
+        "steps": 0
+      }
+    },
+    {
+      "dir": "14-many-invalid",
+      "purpose": "45 spans with an impossible clock: exact count, capped list",
+      "coversRequirement": [
+        14
+      ],
+      "file": "session.v4.jsonl",
+      "compressed": false,
+      "expect": {
+        "grossMs": 100000,
+        "invalidSpansTotal": 45,
+        "invalidSpansListed": 40,
+        "invalidSpansTruncated": true
+      }
+    },
+    {
+      "dir": "15-many-unfinished",
+      "purpose": "45 pairs that never close: exact count, capped list",
+      "coversRequirement": [
+        15
+      ],
+      "file": "session.v4.jsonl",
+      "compressed": false,
+      "expect": {
+        "grossMs": 5000,
+        "unfinishedTools": 45,
+        "unfinishedOpenTotal": 45,
+        "unfinishedOpenListed": 40
+      }
+    },
+    {
+      "dir": "16-stream-split",
+      "purpose": "stream, finalization and model work split",
+      "coversRequirement": [
+        16
+      ],
+      "file": "session.v4.jsonl",
+      "compressed": false,
+      "expect": {
+        "grossMs": 2000,
+        "coveredMs": 900,
+        "modelMsSum": 900,
+        "ttftMedian": 0,
+        "streamMsMedian": 800,
+        "finalizeMsMedian": 100,
+        "modelWorkMsMedian": 600,
+        "decodeTokensPerSec": 50,
+        "startingContextTokens": 30
+      }
+    },
+    {
+      "dir": "17-overhang",
+      "purpose": "a tool call that outlives its turn: exact time balance",
+      "coversRequirement": [
+        17
+      ],
+      "file": "session.v4.jsonl",
+      "compressed": false,
+      "expect": {
+        "grossMs": 1000,
+        "coveredMs": 4000,
+        "insideTurnMs": 1000,
+        "turnOnlyMs": 0,
+        "overhangMs": 3000,
+        "overhangToolMs": 3000,
+        "toolSumMs": 3900
+      }
+    },
+    {
+      "dir": "18-seed-resume",
+      "purpose": "resume after end-seed does not extend the old turn",
+      "coversRequirement": [
+        18
+      ],
+      "file": "session.v4.jsonl",
+      "compressed": false,
+      "expect": {
+        "grossMs": 800,
+        "steps": 2,
+        "unfinishedTurns": 1,
+        "unfinishedSteps": 1,
+        "syntheticSeedTurns": 1
+      }
+    },
+    {
+      "dir": "19-step-mismatch",
+      "purpose": "a message naming a different step is diagnosed, not merged",
+      "coversRequirement": [
+        19
+      ],
+      "file": "session.v4.jsonl",
+      "compressed": false,
+      "expect": {
+        "grossMs": 600,
+        "steps": 2,
+        "modelMsSum": 100,
+        "unpairedMessages": 1,
+        "pairViolations": 1,
+        "unfinishedSteps": 1,
+        "reasoningMs": 0,
+        "unconfirmedBlockMs": 150
+      }
+    },
+    {
+      "dir": "20-seq-identity",
+      "purpose": "same type/time/payload but different seq stays two events",
+      "coversRequirement": [
+        20
+      ],
+      "file": "session.v4.jsonl",
+      "compressed": false,
+      "expect": {
+        "grossMs": 600,
+        "steps": 2,
+        "modelMsSum": 490,
+        "duplicates": 0,
+        "longSpansTotal": 0
       }
     }
   ]

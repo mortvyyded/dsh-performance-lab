@@ -147,3 +147,76 @@ test("the CLI refuses an old runtime before it reads anything", () => {
   assert.equal(res.status, 0, res.stderr);
   assert.match(res.stdout, /needs Node\.js >= 22\.15\.0/);
 });
+
+test("a long operation is kept by default, and --exclude-over-span restores the old exclusion", () => {
+  const plain = tmp("long.json");
+  const kept = run(["session", path.join(FIXTURES, "10-max-span"), "--json", plain]);
+  assert.equal(kept.status, 0, kept.stderr);
+  const report = JSON.parse(fs.readFileSync(plain, "utf8"));
+  assert.equal(report.sessions[0].toolSumMs, 700_500, "the 700 s call is measured, not dropped");
+  assert.equal(report.sessions[0].longSpans, 1);
+  assert.equal(report.sessions[0].excluded, 0);
+
+  const legacy = tmp("long-legacy.json");
+  const res = run(["session", path.join(FIXTURES, "10-max-span"), "--exclude-over-span", "--json", legacy]);
+  assert.equal(res.status, 0, res.stderr);
+  const old = JSON.parse(fs.readFileSync(legacy, "utf8"));
+  assert.equal(old.sessions[0].toolSumMs, 500, "compatibility mode still drops it");
+  assert.equal(old.sessions[0].excluded, 1);
+});
+
+test("every turn gets a prompt row; a turn without usage says unavailable", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-meter-turns-"));
+  const events = [
+    { type: "request/header", data: { header: { config: { provider: "p", model: "m", reasoningEffort: "high" } } } },
+    { type: "session", version: 4, time: 0, delegationDepth: 0 },
+    { type: "turn/start", time: 1000, data: { turn: 1 } },
+    { type: "step/start", time: 1000, data: { turn: 1, step: 1 } },
+    {
+      type: "assistant/message",
+      time: 2000,
+      data: { turn: 1, step: 1, usage: { inputTokens: 100, cacheReadTokens: 0, outputTokens: 5 }, message: { role: "assistant", source: { provider: "p", model: "m" }, content: [] }, stream: [] },
+    },
+    { type: "turn/end", time: 2000, data: { turn: 1 } },
+    { type: "turn/start", time: 3000, data: { turn: 2 } },
+    { type: "step/start", time: 3000, data: { turn: 2, step: 1 } },
+    { type: "assistant/message", time: 4000, data: { turn: 2, step: 1, message: { role: "assistant", source: { provider: "p", model: "m" }, content: [] }, stream: [] } },
+    { type: "turn/end", time: 4000, data: { turn: 2 } },
+  ];
+  fs.writeFileSync(path.join(dir, "session.v4.jsonl"), events.map((e) => JSON.stringify(e)).join("\n") + "\n", "utf8");
+  const res = run(["session", dir]);
+  assert.equal(res.status, 0, res.stderr);
+  const section = res.stdout.slice(res.stdout.indexOf("## Prompt by turn"));
+  assert.match(section, /\| turn \| prompt tokens \|/);
+  assert.match(section, /\| 1 \| 100 \|/, "turn 1 carries its usage");
+  assert.match(section, /\| 2 \| unavailable \|/, "turn 2 is printed, not silently absent");
+});
+
+test("the report names the workspace, the preset source and the measurement status", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-meter-meta-"));
+  const events = [
+    { type: "request/header", data: { header: { config: { provider: "p", model: "m", reasoningEffort: "high" } } } },
+    { type: "session", version: 4, time: 0, role: "delegated", delegationDepth: 1, cwd: "C:/work/beta", agentPreset: "header-preset" },
+    { type: "agent-preset/selected", time: 1, data: { agentPreset: "actual-preset" } },
+    { type: "turn/start", time: 1000, data: { turn: 1 } },
+    { type: "step/start", time: 1000, data: { turn: 1, step: 1 } },
+    {
+      type: "assistant/message",
+      time: 2000,
+      data: { turn: 1, step: 1, usage: { inputTokens: 10, cacheReadTokens: 0, outputTokens: 1 }, message: { role: "assistant", source: { provider: "p", model: "m" }, content: [] }, stream: [] },
+    },
+    { type: "turn/end", time: 2000, data: { turn: 1 } },
+  ];
+  fs.writeFileSync(path.join(dir, "session.v4.jsonl"), events.map((e) => JSON.stringify(e)).join("\n") + "\n", "utf8");
+  const out = tmp("meta.json");
+  const res = run(["session", dir, "--json", out]);
+  assert.equal(res.status, 0, res.stderr);
+  const row = JSON.parse(fs.readFileSync(out, "utf8")).sessions[0];
+  assert.equal(row.role, "delegated");
+  assert.equal(row.workspace, "C:/work/beta");
+  assert.equal(row.workspaceSource, "cwd");
+  assert.equal(row.agentPreset, "actual-preset");
+  assert.equal(row.presetSource, "agent-preset/selected");
+  assert.equal(row.status, "complete");
+  fs.rmSync(dir, { recursive: true, force: true });
+});

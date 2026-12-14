@@ -51,7 +51,7 @@ export function summarize(events) {
   let promptLast = null;
   let promptPeak = null;
 
-  /** @type {Map<number, number>} turn в†’ the largest prompt a request in that turn carried. */
+  /** @type {Map<number, number>} turn → the largest prompt a request in that turn carried. */
   const promptByTurn = new Map();
   let turn = 0;
 

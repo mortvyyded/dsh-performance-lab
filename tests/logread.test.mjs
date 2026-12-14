@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import zlib from "node:zlib";
 import { normalizeTime, normalizeEvent, readLines, loadSession, resolveSessionDir } from "../src/lib/logread.mjs";
 
 function tempSession(lines) {
@@ -86,4 +87,54 @@ test("a path that does not exist is reported as that path, not as a missing root
   assert.throws(() => resolveSessionDir("./relative-nowhere", root), /no session directory at /);
   // A bare name without a separator still searches the root by prefix.
   assert.throws(() => resolveSessionDir("zzz-not-there", root), /no session directory starts with/);
+});
+
+test("flat Session V4 header: role, depth, workspace and preset come from the event itself", () => {
+  const dir = tempSession([
+    {
+      type: "session",
+      version: 4,
+      time: 1,
+      role: "delegated",
+      delegationDepth: 2,
+      cwd: "C:/work/alpha",
+      agentPreset: "target-preset",
+    },
+    { type: "turn/start", time: 2, data: { turn: 1 } },
+    { type: "turn/end", time: 3, data: { turn: 1 } },
+  ]);
+  const session = loadSession(dir);
+  assert.equal(session.role, "delegated", "the flat role is observed, not derived");
+  assert.equal(session.depth, 2);
+  assert.equal(session.workspace, "C:/work/alpha");
+  assert.equal(session.workspaceSource, "cwd");
+  assert.equal(session.agentPreset, "target-preset");
+  assert.equal(session.presetSource, "session header");
+});
+
+test("the preset the session actually ran wins over the header and the conflict is reported", () => {
+  const dir = tempSession([
+    { type: "session", time: 1, agentPreset: "old-preset" },
+    { type: "agent-preset/selected", time: 2, data: { agentPreset: "new-preset" } },
+  ]);
+  const session = loadSession(dir);
+  assert.equal(session.agentPreset, "new-preset");
+  assert.equal(session.presetSource, "agent-preset/selected");
+  assert.deepEqual(session.presetConflict, { header: "old-preset", selected: "new-preset" });
+});
+
+test("plain and zstd copies of one log are read once, and the repeats are counted", () => {
+  const lines = [
+    { type: "session", time: 1 },
+    { type: "turn/start", time: 2, data: { turn: 1 } },
+    { type: "turn/end", time: 3, data: { turn: 1 } },
+  ];
+  const text = lines.map((l) => JSON.stringify(l)).join("\n") + "\n";
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-meter-zstd-"));
+  fs.writeFileSync(path.join(dir, "session.v4.jsonl"), text, "utf8");
+  fs.writeFileSync(path.join(dir, "session.v4.jsonl.zstd"), zlib.zstdCompressSync(Buffer.from(text, "utf8")));
+  const session = loadSession(dir);
+  assert.equal(session.files.length, 2, "both files are read");
+  assert.equal(session.events.length, 3, "the same event must not be counted twice");
+  assert.equal(session.duplicates, 3, "every repeat is counted, not hidden");
 });

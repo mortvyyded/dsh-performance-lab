@@ -91,6 +91,8 @@ function streamedDeltas(ms, { turn, step, usage, blocks }) {
 
 const call = (ms, callId, name) => ev("tool/call", ms, { callId, name });
 const result = (ms, callId, content = "ok") => ev("tool/result", ms, { toolCallId: callId, content: [{ type: "text", text: content }] });
+/** An event with an explicit top-level `seq`, the identity copies of a log share. */
+const evSeq = (type, ms, seq, data) => ({ type, time: at(ms), seq, data });
 
 const TINY_TOOLS = [tool("read", 20), tool("write", 20), tool("pwsh", 20)];
 
@@ -406,7 +408,7 @@ function missing() {
   };
 }
 
-/** 10. A span longer than the default max-span: excluded and counted. */
+/** 10. A span longer than the default max-span: classified, listed and still counted (M1). */
 function longSpan() {
   return {
     events: [
@@ -422,14 +424,16 @@ function longSpan() {
       ev("turn/end", 702000),
     ],
     expect: {
-      excludedToolPairs: 1,
-      excludedSpanKind: "tool:pwsh",
-      excludedSpanMs: 700000,
-      // only the 500 ms pair survives
-      toolSumMs: 500,
+      // The 700 s pwsh call is a long span, not a silent exclusion: it stays in
+      // the totals and is named in longSpans for the reader to judge.
+      excludedToolPairs: 0,
+      longSpanCount: 1,
+      longSpanKind: "tool",
+      longSpanMs: 700000,
+      toolSumMs: 700500,
       grossMs: 702000,
-      // model 0-1000 and tool 701000-701500 are inside the turn
-      coveredMs: 1500,
+      // model 0-1000, pwsh 1000-701000 and read 701000-701500 tile the turn
+      coveredMs: 701500,
     },
   };
 }
@@ -487,6 +491,174 @@ function reasoningChars() {
 
 // ---------------------------------------------------------------- writing
 
+/** 13. More long spans than the detailed list can hold: the count stays exact. */
+function manyLongSpans() {
+  const events = [ev("session", 0, { delegationDepth: 0 }), header(0, { tools: TINY_TOOLS }), ev("turn/start", 0)];
+  for (let i = 0; i < 45; i++) {
+    const start = 10000 + i * 6020000;
+    events.push(call(start, `l${i}`, "pwsh"), result(start + 6010000, `l${i}`));
+  }
+  events.push(ev("turn/end", 270900000));
+  return {
+    events,
+    expect: { grossMs: 270900000, longSpansTotal: 45, longSpansListed: 40, longSpansTruncated: true, longSpanCount: 45, steps: 0 },
+  };
+}
+
+/** 14. More invalid spans than the list holds: jobs whose startedAt is later than their settlement. */
+function manyInvalidSpans() {
+  const events = [ev("session", 0, { delegationDepth: 0 }), header(0, { tools: TINY_TOOLS }), ev("turn/start", 0)];
+  for (let i = 0; i < 45; i++) {
+    events.push(ev("job/registered", 1000 + i * 100, { jobId: `j${i}`, kind: "workflow", startedAt: at(900000 + i) }));
+    events.push(ev("job/settled", 2000 + i * 100, { jobId: `j${i}`, kind: "workflow" }));
+  }
+  events.push(ev("turn/end", 100000));
+  return {
+    events,
+    expect: { grossMs: 100000, invalidSpansTotal: 45, invalidSpansListed: 40, invalidSpansTruncated: true },
+  };
+}
+
+/** 15. More unfinished pairs than the list holds. */
+function manyUnfinished() {
+  const events = [ev("session", 0, { delegationDepth: 0 }), header(0, { tools: TINY_TOOLS }), ev("turn/start", 0)];
+  for (let i = 0; i < 45; i++) events.push(call(100 + i * 10, `u${i}`, "pwsh"));
+  events.push(ev("turn/end", 5000));
+  return {
+    events,
+    expect: { grossMs: 5000, unfinishedTools: 45, unfinishedOpenTotal: 45, unfinishedOpenListed: 40 },
+  };
+}
+
+/** 16. Stream / finalize / model work split (MET-R01). */
+function streamSplit() {
+  return {
+    events: [
+      ev("session", 0, { delegationDepth: 0 }),
+      header(0, { tools: TINY_TOOLS }),
+      ev("turn/start", 0),
+      ev("step/start", 1000, { turn: 1, step: 1 }),
+      streamedDeltas(1900, {
+        turn: 1,
+        step: 1,
+        usage: { inputTokens: 10, cacheReadTokens: 20, outputTokens: 40 },
+        blocks: [
+          { index: 0, kind: "reasoning", from: 1000, dt: [100, 100, 100, 100], texts: ["r1", "r2", "r3", "r4"] },
+          { index: 1, kind: "text", from: 1600, dt: [200], texts: ["answer"] },
+        ],
+      }),
+      ev("turn/end", 2000),
+    ],
+    expect: {
+      grossMs: 2000,
+      coveredMs: 900,
+      modelMsSum: 900,
+      ttftMedian: 0,
+      streamMsMedian: 800,
+      finalizeMsMedian: 100,
+      modelWorkMsMedian: 600,
+      decodeTokensPerSec: 50,
+      startingContextTokens: 30,
+    },
+  };
+}
+
+/** 17. A tool call that starts inside a turn and ends outside it (MET-R02). */
+function overhang() {
+  return {
+    events: [
+      ev("session", 0, { delegationDepth: 0 }),
+      header(0, { tools: TINY_TOOLS }),
+      ev("turn/start", 0),
+      ev("step/start", 0, { turn: 1, step: 1 }),
+      assistant(100, { turn: 1, step: 1, blocks: [], usage: { inputTokens: 1, outputTokens: 1 } }),
+      call(100, "c1", "pwsh"),
+      ev("turn/end", 1000),
+      result(4000, "c1"),
+    ],
+    expect: { grossMs: 1000, coveredMs: 4000, insideTurnMs: 1000, turnOnlyMs: 0, overhangMs: 3000, overhangToolMs: 3000, toolSumMs: 3900 },
+  };
+}
+
+/** 18. Resume after session/end-seed must not extend the previous turn (MET-R03). */
+function seedResume() {
+  return {
+    events: [
+      ev("session", 0, { delegationDepth: 0 }),
+      header(0, { tools: TINY_TOOLS }),
+      ev("turn/start", 0),
+      ev("step/start", 100, { turn: 1, step: 1 }),
+      ev("session/end-seed", 500),
+      ev("model/selection", 600, { provider: "example-provider", model: "example-model" }),
+      ev("turn/start", 700),
+      ev("step/start", 700, { turn: 2, step: 1 }),
+      assistant(900, { turn: 2, step: 1, blocks: [], usage: { inputTokens: 1, outputTokens: 1 } }),
+      ev("turn/end", 1000),
+    ],
+    // The first turn never ends: seed closes it at the boundary, but the
+    // closure is artificial and must stay visible (MET-R03, round 2).
+    expect: { grossMs: 800, steps: 2, unfinishedTurns: 1, unfinishedSteps: 1, syntheticSeedTurns: 1 },
+  };
+}
+
+/** 19. A message naming a different step than the one open (MET-R04). */
+function stepMismatch() {
+  return {
+    events: [
+      ev("session", 0, { delegationDepth: 0 }),
+      header(0, { tools: TINY_TOOLS }),
+      ev("turn/start", 0),
+      ev("step/start", 100, { turn: 1, step: 1 }),
+      // The mismatched message carries a reasoning block: its wall time is not
+      // confirmed by a step, so it goes to `unconfirmed`, not to `reasoningMs`
+      // (MET-R04, round 2).
+      assistant(300, {
+        turn: 1,
+        step: 2,
+        blocks: [{ from: 150, to: 300, kind: "reasoning", chars: 10 }],
+        usage: { inputTokens: 1, outputTokens: 1 },
+      }),
+      ev("step/start", 400, { turn: 1, step: 2 }),
+      assistant(500, { turn: 1, step: 2, blocks: [], usage: { inputTokens: 1, outputTokens: 1 } }),
+      ev("turn/end", 600),
+    ],
+    expect: {
+      grossMs: 600,
+      steps: 2,
+      modelMsSum: 100,
+      unpairedMessages: 1,
+      pairViolations: 1,
+      unfinishedSteps: 1,
+      reasoningMs: 0,
+      unconfirmedBlockMs: 150,
+    },
+  };
+}
+
+/** 20. Two real events share type, time and payload but differ in seq (MET-R05). */
+function seqIdentity() {
+  return {
+    events: [
+      ev("session", 0, { delegationDepth: 0 }),
+      header(0, { tools: TINY_TOOLS }),
+      ev("turn/start", 0),
+      evSeq("step/start", 10, 1, { turn: 1, step: 1 }),
+      evSeq("step/start", 10, 2, { turn: 1, step: 1 }),
+      assistant(500, { turn: 1, step: 1, blocks: [], usage: { inputTokens: 1, outputTokens: 1 } }),
+      ev("turn/end", 600),
+    ],
+    expect: {
+      grossMs: 600,
+      steps: 2,
+      modelMsSum: 490,
+      duplicates: 0,
+      // Without seq in the dedupe key these two step/start events collapse into
+      // one and `steps` would read 1.
+      longSpansTotal: 0,
+    },
+  };
+}
+
 function lines(events, rawTail = []) {
   return [...events.map((e) => JSON.stringify(e)), ...rawTail].join("\n") + "\n";
 }
@@ -505,6 +677,14 @@ const SCENARIOS = [
   { dir: "10-max-span", purpose: "a span longer than max-span is excluded and counted", covers: [10], make: longSpan },
   { dir: "11-zstd", purpose: "the same log stored with Zstandard", covers: [11], make: compressed },
   { dir: "12-reasoning-chars", purpose: "reasoning characters without reasoning tokens", covers: [12], make: reasoningChars },
+  { dir: "13-many-long-spans", purpose: "45 long spans: exact count, capped list", covers: [13], make: manyLongSpans },
+  { dir: "14-many-invalid", purpose: "45 spans with an impossible clock: exact count, capped list", covers: [14], make: manyInvalidSpans },
+  { dir: "15-many-unfinished", purpose: "45 pairs that never close: exact count, capped list", covers: [15], make: manyUnfinished },
+  { dir: "16-stream-split", purpose: "stream, finalization and model work split", covers: [16], make: streamSplit },
+  { dir: "17-overhang", purpose: "a tool call that outlives its turn: exact time balance", covers: [17], make: overhang },
+  { dir: "18-seed-resume", purpose: "resume after end-seed does not extend the old turn", covers: [18], make: seedResume },
+  { dir: "19-step-mismatch", purpose: "a message naming a different step is diagnosed, not merged", covers: [19], make: stepMismatch },
+  { dir: "20-seq-identity", purpose: "same type/time/payload but different seq stays two events", covers: [20], make: seqIdentity },
 ];
 
 function generate() {

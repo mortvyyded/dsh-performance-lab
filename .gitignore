@@ -10,6 +10,14 @@ reports/
 *.report.json
 *.report.md
 
+# Raw session inventory stays local: full session ids, absolute workspace paths and
+# command labels. Regenerate it with scripts/optimization-inventory.mjs and publish
+# only the aggregates (eval.json / eval.md).
+artifacts/optimizations/inventory.json
+artifacts/optimizations/inventory.csv
+artifacts/optimizations/inventory.meta.json
+artifacts/optimizations/sessions.tsv
+
 # Never commit a real session log, a profile or a key.
 sessions/
 **/session.v*.jsonl
@@ -22,3 +30,8 @@ sessions/
 # ...but the synthetic fixtures are logs of the same shape and they must ship.
 !fixtures/**/session.v*.jsonl
 !fixtures/**/session.v*.jsonl.zstd
+
+# Audit scratch and local checkpoints stay out of git: they hold third-party package copies.
+backups/
+.dsh-audit/
+diag/

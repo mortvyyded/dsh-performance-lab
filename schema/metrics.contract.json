@@ -13,7 +13,7 @@
     {
       "name": "coveredMs",
       "unit": "ms",
-      "source": "union of model and tool spans",
+    "source": "union of model and tool spans across the session, including overhang outside turns",
       "window": "per session, then summed",
       "aggregation": "interval union (parallel counts once)",
       "availability": "always",
@@ -40,11 +40,65 @@
     {
       "name": "unattributedMs",
       "unit": "ms",
-      "source": "gross - covered",
+      "source": "LEGACY: max(0, gross - covered); when work outlives its turn the signed difference is negative and this field is 0 by construction — read grossCoveredGapMs",
       "window": "per session",
       "aggregation": "sum",
       "availability": "always",
       "kind": "derived"
+    },
+    {
+      "name": "insideTurnMs",
+      "unit": "ms",
+      "source": "union(turn spans) ∩ union(model and tool spans)",
+      "window": "per session, then summed",
+      "aggregation": "intersection of interval unions",
+      "availability": "always",
+      "kind": "derived"
+    },
+    {
+      "name": "overhangMs",
+      "unit": "ms",
+      "source": "covered time outside every turn span, split by kind",
+      "window": "per session, then summed",
+      "aggregation": "sum; covered = insideTurn + overhang",
+      "availability": "always",
+      "kind": "derived"
+    },
+    {
+      "name": "turnOnlyMs",
+      "unit": "ms",
+      "source": "turn spans with no measured span inside",
+      "window": "per session, then summed",
+      "aggregation": "sum; gross = insideTurn + turnOnly",
+      "availability": "always",
+      "kind": "derived"
+    },
+    {
+      "name": "grossCoveredGapMs",
+      "unit": "ms",
+      "source": "gross - covered, SIGNED (negative when a tool step started inside the turn and ended after it)",
+      "window": "per session, then summed",
+      "aggregation": "sum of signed gaps",
+      "availability": "always",
+      "kind": "derived"
+    },
+    {
+      "name": "unconfirmedBlockMs",
+      "unit": "ms",
+      "source": "block-start -> block-end wall time of assistant messages whose turn:step has no matching step/start",
+      "window": "per message",
+      "aggregation": "sum; excludes usage and characters (those are still counted)",
+      "availability": "when-present",
+      "kind": "diagnostic"
+    },
+    {
+      "name": "syntheticSeedTurns",
+      "unit": "count",
+      "source": "open turns closed by session/end-seed; the time span is kept, the closure is artificial and reported as unfinished",
+      "window": "per session",
+      "aggregation": "sum",
+      "availability": "when-present",
+      "kind": "diagnostic"
     },
     {
       "name": "modelMs",
@@ -135,6 +189,42 @@
       "aggregation": "median / p90",
       "availability": "when-present",
       "kind": "measured"
+    },
+    {
+      "name": "streamMs",
+      "unit": "ms",
+      "source": "last streamed block-end - first streamed block-start",
+      "window": "per step",
+      "aggregation": "sum; median/p90 over steps",
+      "availability": "when-present",
+      "kind": "measured"
+    },
+    {
+      "name": "finalizeMs",
+      "unit": "ms",
+      "source": "assistant/message time - last block-end",
+      "window": "per step",
+      "aggregation": "sum; median/p90 over steps",
+      "availability": "when-present",
+      "kind": "measured"
+    },
+    {
+      "name": "modelWorkMs",
+      "unit": "ms",
+      "source": "union of block intervals inside the streamed message",
+      "window": "per step",
+      "aggregation": "sum; median/p90 over steps",
+      "availability": "when-present",
+      "kind": "measured"
+    },
+    {
+      "name": "decodeTokensPerSec",
+      "unit": "tokens/s",
+      "source": "output tokens of the steps with a measured stream divided by their stream time",
+      "window": "per session",
+      "aggregation": "rate over one agreed sample of steps",
+      "availability": "when-present",
+      "kind": "derived"
     },
     {
       "name": "uncachedInputTokens",
@@ -247,10 +337,19 @@
     {
       "name": "excludedSpans",
       "unit": "count and ms",
-      "source": "spans outside the valid window (negative or longer than --max-span)",
+      "source": "only with --exclude-over-span: spans outside the valid window (negative or longer than --max-span)",
       "window": "per session",
-      "aggregation": "count, total ms and reason",
+      "aggregation": "full count; detailed list capped at 40 and reported as truncated",
       "availability": "always",
+      "kind": "measured"
+    },
+    {
+      "name": "pairViolations",
+      "unit": "count",
+      "source": "assistant/message naming a step that is not the open one",
+      "window": "per session",
+      "aggregation": "count; first mismatch reported",
+      "availability": "where present",
       "kind": "measured"
     },
     {
@@ -463,7 +562,16 @@
     {
       "name": "agentPreset",
       "unit": "label",
-      "source": "session.agentPreset",
+      "source": "agent-preset/selected (flat or data) > session header (flat or data.header.config)",
+      "window": "the session",
+      "aggregation": "—",
+      "availability": "when-present",
+      "kind": "measured"
+    },
+    {
+      "name": "workspace",
+      "unit": "path",
+      "source": "explicit session workspace > cwd > decoded workspace bucket directory",
       "window": "the session",
       "aggregation": "—",
       "availability": "when-present",

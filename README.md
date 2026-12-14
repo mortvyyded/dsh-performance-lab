@@ -89,11 +89,17 @@ published in [`schema/report.schema.json`](schema/report.schema.json).
 
 ## Quick start
 
-With Node.js 22.15 or later, you can try the CLI from the tagged release. The example
-uses a bundled synthetic log; no DeepSeek Harness installation or personal logs are needed.
+With Node.js 22.15 or later. There are two ways in, and they do not hold the same files:
+the package is the CLI and the texts that licence it, the repository is all of that plus
+the synthetic fixtures, the tests, the research and the historical patches.
+
+### From the repository
+
+A checkout carries the bundled synthetic log, so neither a DeepSeek Harness installation
+nor personal logs are needed:
 
 ```bash
-git clone --branch v0.1.1 --depth 1 https://github.com/mortvyyded/dsh-performance-lab.git
+git clone --depth 1 https://github.com/mortvyyded/dsh-performance-lab.git
 cd dsh-performance-lab
 node --version            # 22.15 or newer: .zstd sessions need zlib.zstdDecompressSync
 node bin/dsh-meter.mjs contract          # the metric contract, as a table
@@ -102,11 +108,26 @@ npm test                  # run the test suite offline
 ```
 
 `npm test` runs the fixture suite against `fixtures/`, whose expected values are arithmetic
-done by hand, not by the meter, plus the CLI, schema and log-reader tests. The package can
-also be built and installed locally from a checkout (`npm pack` then
-`npm install ./dsh-meter-0.1.1.tgz` using the tarball from that checkout); there is no published npm
-release yet, so `npm install -g dsh-meter` does not work today and is not documented as a
-supported path.
+done by hand, not by the meter, plus the CLI, schema and log-reader tests.
+
+### As a package
+
+There is no published npm release yet, so `npm install -g dsh-meter` does not work today
+and this README does not document it as a supported path. The tarball is what a release
+will publish, and it can be built and installed locally:
+
+```bash
+npm pack                                  # dsh-meter-<version>.tgz
+npm install --global ./dsh-meter-<version>.tgz
+dsh-meter contract                        # the installed command, not node <path>
+dsh-meter session ~/.dsh/sessions/<session-dir>
+```
+
+The tarball holds `bin/`, `src/`, `schema/`, `package.json` and the texts that licence
+them — no `fixtures/`, no `tests/`, no research material, no patches. Every example for
+an installed package therefore takes a session directory of your own; the synthetic logs
+exist only in a checkout. `bin/dsh-meter.mjs` stays the single entry point and also runs
+straight from a checkout with `node`.
 
 ## Honest limits
 
@@ -134,8 +155,9 @@ that argues for it and the hash of the file it expects.
 
 ## Status
 
-Version 0.1.1 — the first experimental public release, plus a packaging fix over 0.1.0
-(`npm install` from a path used to print nothing through the link it creates; see the
+Version 0.1.2 — an experimental release, prepared for the first npm publication: the CLI
+entry point now carries the shebang the installed command needs, and the package metadata
+and the README links no longer point outside the package (see the
 [changelog](CHANGELOG.md)). It is a measurement tool for one
 log format on one product line, not a production-ready solution for every Harness version:
 the log schema is the contract, and a schema change is a version bump here, not a silent
@@ -166,9 +188,10 @@ counts, but a `--json` or `--md` report still carries session directory names an
 project name that appears in a tool argument.
 
 - Nothing here sends a log anywhere; there are no network calls in the tool.
-- The fixtures in `fixtures/` are synthetic and are the only logs in this repository.
-- Before you attach a real report to an issue, open it and read it. `scripts/check-export.mjs`
-  is the scanner this project runs on itself; run it on your own export too.
+- The only logs in this repository are the synthetic fixtures in `fixtures/`.
+- Before you attach a real report to an issue, open it and read it. The scanner this project
+  runs on itself, [`scripts/check-export.mjs`](https://github.com/mortvyyded/dsh-performance-lab/blob/main/scripts/check-export.mjs),
+  lives in the repository and not in the npm package; run it from a checkout on your own export too.
 
 ## Upstream contributions
 
@@ -183,7 +206,7 @@ shipped a fix of their own in
 What is true about the shipped fix:
 
 - the problem was investigated here on 0.6.7, with the measurements in
-  [`patches/…/03-visual-stale-area-digest`](patches/dsh-computer-use-win/0.6.7/03-visual-stale-area-digest/README.md);
+  [`patches/…/03-visual-stale-area-digest`](https://github.com/mortvyyded/dsh-performance-lab/blob/main/patches/dsh-computer-use-win/0.6.7/03-visual-stale-area-digest/README.md);
 - the maintainer implemented their own fix in 0.6.8;
 - 0.6.8 keeps the fast path on the full-image hash, and when that hash changes it compares
   the exact pixels of the target element with a 6 px margin;
@@ -193,7 +216,7 @@ What is true about the shipped fix:
   repainted target element is refused, a frame that changed elsewhere does not invalidate an id, and
   geometry changes, occlusion by a raised window and an expired id are refused; end-to-end, the click
   that the gate accepted in the changed-viewport scenario did not switch the ribbon tab, so delivery is
-  only partially confirmed — see the [retest record](docs/verification/wcu-0.6.8-live-retest.md);
+  only partially confirmed — see the [retest record](https://github.com/mortvyyded/dsh-performance-lab/blob/main/docs/verification/wcu-0.6.8-live-retest.md);
 - that retest covers the `screen-region` capture path only. `PrintWindow`, other applications and
   other display scales were not exercised. The same click also showed that an accepted id does not mean
   the application acted — while in another scenario a fresh id did switch the tab; the retest does not

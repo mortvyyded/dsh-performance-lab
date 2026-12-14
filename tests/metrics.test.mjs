@@ -3,7 +3,21 @@
 // built here; no real session log is read.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyseSession, aggregate, coverage, unionMs, MAX_SPAN_MS, setMaxSpanMs } from "../src/measure.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import zlib from "node:zlib";
+import {
+  analyseSession,
+  aggregate,
+  collect,
+  coverage,
+  unionMs,
+  MAX_SPAN_MS,
+  setMaxSpanMs,
+  excludeOverSpan,
+  setExcludeOverSpan,
+} from "../src/measure.mjs";
 import { studioOf } from "../src/lib/studio.mjs";
 import { surfaceOf, groupOf } from "../src/lib/surface.mjs";
 import { contextOf } from "../src/lib/context.mjs";
@@ -71,11 +85,31 @@ test("analyseSession measures model time, usage and turn spans", () => {
   assert.equal(agg.tokens.cacheRead, 30);
 });
 
-test("analyseSession excludes an implausibly long span and says why", () => {
-  const events = [{ type: "turn/start", time: 0 }, ...step(1, 1, 0, MAX_SPAN_MS + 60_000), { type: "turn/end", time: MAX_SPAN_MS + 120_000 }];
-  const agg = aggregate([analyseSession(events)]);
-  assert.equal(agg.excluded.steps, 1);
-  assert.equal(agg.modelMs, 0);
+test("analyseSession classifies a long span, keeps it in the totals and lists it", () => {
+  const long = MAX_SPAN_MS + 60_000;
+  const events = [{ type: "turn/start", time: 0 }, ...step(1, 1, 0, long), { type: "turn/end", time: long + 60_000 }];
+  const s = analyseSession(events);
+  assert.equal(s.longSpans.length, 1, "the span is reported, not dropped");
+  assert.equal(s.longSpans[0].ms, long);
+  const agg = aggregate([s]);
+  assert.equal(agg.modelMs, long, "silent exclusion is gone: the time stays in the total");
+  assert.equal(agg.excluded.steps, 0);
+  assert.equal(agg.longSpans.length, 1);
+});
+
+test("setExcludeOverSpan reproduces the old exclusion on request, never silently", () => {
+  const previous = excludeOverSpan;
+  setExcludeOverSpan(true);
+  try {
+    const events = [{ type: "turn/start", time: 0 }, ...step(1, 1, 0, MAX_SPAN_MS + 60_000), { type: "turn/end", time: MAX_SPAN_MS + 120_000 }];
+    const agg = aggregate([analyseSession(events)]);
+    assert.equal(agg.excluded.steps, 1);
+    assert.equal(agg.modelMs, 0);
+    assert.equal(agg.excludedSpans[0].kind, "step");
+    assert.equal(agg.excludedSpans[0].ms, MAX_SPAN_MS + 60_000);
+  } finally {
+    setExcludeOverSpan(previous);
+  }
 });
 
 test("setMaxSpanMs raises the window for a long but real job", () => {
@@ -333,7 +367,13 @@ test("metaOf separates automatic and manual compactions and keeps their usage ap
   assert.equal(meta.parentSessionId, "parent-dir");
   assert.equal(meta.fields.parentSessionId.source, "derived", "a link is derived, never observed");
   assert.equal(meta.executor, "ptc");
-  assert.deepEqual(meta.unavailable, ["subagentMode", "subagentLabel", "subagentSpawn"], "only the fields this log cannot show stay unavailable");
+  // role/workspace/cwd are read from the flat session header in 0.3.0-rc.1; this
+  // synthetic log has none of them, so they are honestly listed as unavailable.
+  assert.deepEqual(
+    meta.unavailable,
+    ["role", "workspace", "cwd", "subagentMode", "subagentLabel", "subagentSpawn"],
+    "only the fields this log cannot show stay unavailable",
+  );
 });
 
 test("linkChildren uses the parent catalog and keeps an unknown parent unavailable", () => {
@@ -347,4 +387,88 @@ test("linkChildren uses the parent catalog and keeps an unknown parent unavailab
   assert.ok(meta.unavailable.includes("parentSessionId"));
 });
 
+test("a pair that never closes is reported as unfinished, not silently dropped", () => {
+  const events = [
+    { type: "session", time: 0 },
+    { type: "turn/start", time: 1000, data: { turn: 1 } },
+    ...step(1, 1, 1000, 2000),
+    call("pwsh", "a", 2000, "{}", 1),
+    { type: "turn/start", time: 3000, data: { turn: 2 } },
+  ];
+  const a = analyseSession(events);
+  assert.equal(a.unfinished.tools, 1, "the open tool call is an unfinished pair");
+  const openTool = a.unfinished.open.filter((o) => o.kind === "tool");
+  assert.equal(openTool.length, 1);
+  assert.equal(openTool[0].name, "pwsh");
+  assert.ok(openTool[0].openMs > 0);
+  assert.equal(a.unfinished.turns, 2, "a turn without turn/end is unfinished");
+  assert.equal(a.status, "unfinished");
+});
 
+test("an unpaired result or settlement is counted instead of being ignored", () => {
+  const events = [
+    { type: "session", time: 0 },
+    { type: "turn/start", time: 1000, data: { turn: 1 } },
+    result("ghost", 1500),
+    { type: "job/settled", time: 1600, data: { jobId: "j9" } },
+    ...step(1, 1, 1000, 2000),
+    { type: "turn/end", time: 2000, data: { turn: 1 } },
+  ];
+  const a = analyseSession(events);
+  assert.equal(a.unpaired.results, 1, "a result with no open call is unpaired");
+  assert.equal(a.unpaired.settlements, 1, "a settlement with no registration is unpaired");
+});
+
+test("a span with an impossible clock is listed as invalid, never counted or dropped silently", () => {
+  const events = [
+    { type: "session", time: 0 },
+    { type: "turn/start", time: 1000, data: { turn: 1 } },
+    ...step(1, 1, 1000, 2000),
+    call("read", "r", 5000),
+    result("r", 3000),
+    { type: "turn/end", time: 5000, data: { turn: 1 } },
+  ];
+  const a = analyseSession(events);
+  assert.equal(a.excluded.invalid, 1);
+  assert.equal(a.invalidSpans.length, 1);
+  assert.equal(a.invalidSpans[0].kind, "tool");
+  assert.equal(a.toolMsBy.get("read") ?? 0, 0, "a negative span adds no tool time");
+});
+
+test("instruction blocks are counted with their characters, not just their number", () => {
+  const events = [
+    { type: "request/header", data: { header: { config: { provider: "p", model: "m" } } } },
+    {
+      type: "user/message",
+      data: {
+        message: {
+          role: "user",
+          content: [{ type: "text", text: "<system-reminder>Instructions from: AGENTS.md\nrule one</system-reminder>" }],
+        },
+      },
+    },
+  ];
+  const c = contextOf(events);
+  assert.equal(c.instructions.agentsMdBlocks, 1);
+  assert.ok(c.instructions.agentsMdChars > 0, "AGENTS.md characters are reported");
+});
+
+test("collect reads one session per directory even when plain and zstd copies both exist", () => {
+  // Two files in one session directory are two copies of one log, not two
+  // sessions: reading each file as its own session doubled that session's time.
+  const events = [
+    { type: "session", time: 1, delegationDepth: 0, agentPreset: "standard" },
+    { type: "turn/start", time: 2, data: { turn: 1 } },
+    ...step(1, 1, 2, 1002),
+    { type: "turn/end", time: 1002, data: { turn: 1 } },
+  ];
+  const text = events.map((e) => JSON.stringify(e)).join("\n") + "\n";
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-meter-collect-"));
+  const dir = path.join(root, "session-abc");
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, "session.v4.jsonl"), text, "utf8");
+  fs.writeFileSync(path.join(dir, "session.v4.jsonl.zstd"), zlib.zstdCompressSync(Buffer.from(text, "utf8")));
+  const sessions = collect({ dir: root });
+  assert.equal(sessions.length, 1, "one directory is one session");
+  assert.equal(sessions[0].steps, 1, "the copy adds no second step");
+});

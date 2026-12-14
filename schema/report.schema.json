@@ -91,6 +91,160 @@
             "ptc",
             "ptc-unreported"
           ]
+        },
+        "status": {
+          "enum": [
+            "complete",
+            "unfinished",
+            "empty"
+          ],
+          "description": "One-word honesty check: unfinished means some turn, step, tool pair or job never closed."
+        },
+        "agentPreset": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Preset the session actually ran with (agent-preset/selected wins over the sticky header value)."
+        },
+        "presetSource": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Where agentPreset came from: agent-preset/selected, the Session V4 header, or the config selected preset."
+        },
+        "presetConflict": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Set when the header preset and the session's selected preset disagree: `header | selected`."
+        },
+        "workspace": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Workspace the session ran in, so sessions can be grouped by it."
+        },
+        "workspaceSource": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Where workspace came from: session, cwd, or unavailable."
+        },
+        "roleSource": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Where role came from: the flat Session V4 header, or derived from delegationDepth."
+        },
+        "longSpans": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Full count of spans longer than --max-span. Counted by default and listed, never dropped silently."
+        },
+        "longSpansListed": {
+          "type": "number",
+          "minimum": 0,
+          "description": "How many long spans the detailed list shows (capped at 40)."
+        },
+        "longSpansTruncated": {
+          "type": "boolean",
+          "description": "True when the detailed long-span list is shorter than the full count."
+        },
+        "invalidSpans": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Full count of spans with an impossible clock (negative or no time)."
+        },
+        "insideTurnMs": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Covered time that falls inside the union of turn spans."
+        },
+        "turnOnlyMs": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Turn time with no measured span inside; gross = insideTurn + turnOnly."
+        },
+        "overhangMs": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Covered time outside every turn span; covered = insideTurn + overhang."
+        },
+        "streamMedianMs": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Median of the streaming period (first to last streamed block)."
+        },
+        "finalizeMedianMs": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Median of the finalization period (last block to assistant/message)."
+        },
+        "modelWorkMedianMs": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Median of the union of block intervals (parallel blocks counted once)."
+        },
+        "decodeTokensPerSec": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Output tokens of the steps with a measured stream divided by their stream time."
+        },
+        "pairViolations": {
+          "type": "number",
+          "minimum": 0,
+          "description": "assistant/message events naming a step that is not the open one (explicit ids never merged)."
+        },
+        "unfinishedSteps": {
+          "type": "number",
+          "minimum": 0
+        },
+        "unfinishedTurns": {
+          "type": "number",
+          "minimum": 0
+        },
+        "unfinishedOpen": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Full count of items still open at the end of the log (the detail list is capped at 40)."
+        },
+        "unpairedResults": {
+          "type": "number",
+          "minimum": 0
+        },
+        "unpairedMessages": {
+          "type": "number",
+          "minimum": 0,
+          "description": "assistant/message events without a step/start to close."
+        },
+        "unpairedSettlements": {
+          "type": "number",
+          "minimum": 0
+        },
+        "files": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Log files read for this session (plain JSONL plus Zstandard), deduplicated by event sequence."
         }
       },
       "additionalProperties": true

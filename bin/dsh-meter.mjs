@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 /**
  * dsh-meter — one entry point for every DSH measurement.
  *
@@ -18,7 +19,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { analyseSession, aggregate, setMaxSpanMs, findSessionFiles, defaultSessionsDir } from "../src/measure.mjs";
+import { analyseSession, aggregate, setMaxSpanMs, setExcludeOverSpan, findSessionFiles, defaultSessionsDir } from "../src/measure.mjs";
 import { loadSession, listSessionDirs, resolveSessionDir, assertNodeVersion } from "../src/lib/logread.mjs";
 import { contractTable } from "../src/lib/contract.mjs";
 import { surfaceOf } from "../src/lib/surface.mjs";
@@ -45,6 +46,8 @@ options
   --md <file>     write the Markdown report
   --root <dir>    sessions root (default ~/.dsh/sessions)
   --max-span <m>  longest believable step/tool span, minutes (default 10)
+  --exclude-over-span  legacy: drop spans longer than --max-span from the sums
+                  (off by default; without it a long span is listed and counted)
   --gap-cap <s>   cap for the deprecated thinkingBetweenCalls heuristics (default 120 s);
                   the uncapped gap decomposition never uses it
   --limit N       newest N sessions for group
@@ -54,7 +57,7 @@ options
 `;
 
 function parseArgs(argv) {
-  const options = { json: null, md: null, root: null, maxSpan: null, limit: null, since: null, after: null, quality: null, gapCap: null, a: [], b: [], dirs: [], command: null, positionals: [] };
+  const options = { json: null, md: null, root: null, maxSpan: null, excludeOverSpan: false, limit: null, since: null, after: null, quality: null, gapCap: null, a: [], b: [], dirs: [], command: null, positionals: [] };
   const take = (i, flag) => {
     const value = argv[i];
     if (value === undefined || value.startsWith("--")) throw new Error(`${flag} needs a value`);
@@ -72,6 +75,7 @@ function parseArgs(argv) {
       case "--md": options.md = take(++i, arg); break;
       case "--root": options.root = take(++i, arg); break;
       case "--max-span": options.maxSpan = Number(take(++i, arg)); break;
+      case "--exclude-over-span": options.excludeOverSpan = true; break;
       case "--gap-cap": options.gapCap = Number(take(++i, arg)); break;
       case "--limit": options.limit = Number(take(++i, arg)); break;
       case "--since": options.since = take(++i, arg); break;
@@ -116,6 +120,13 @@ function inspect(spec, options, parentSessionId = null) {
     depth: session.depth,
     modelKey: session.modelKey,
     agentPreset: session.agentPreset,
+    presetSource: session.presetSource,
+    presetConflict: session.presetConflict,
+    workspace: session.workspace,
+    workspaceSource: session.workspaceSource,
+    roleSource: session.roleSource,
+    seedEndAt: session.seedEndAt,
+    status: analysis.status,
     startedAt: session.startedAt,
     endedAt: session.endedAt,
     events: session.events.length,
@@ -150,6 +161,7 @@ function row(session) {
     coveredMs: m.coveredMs,
     activeMs: m.activeMs,
     waitOnlyMs: m.waitOnlyMs,
+    unattributedMs: m.unattributedMs,
     modelMs: m.modelMs,
     reasoningMs: m.reasoningMs,
     toolSumMs: m.toolMs,
@@ -181,7 +193,40 @@ function row(session) {
     ptcParallelPairs: p.parallelPairs ?? 0,
     ptcErrors: p.errors ?? 0,
     // P4: metadata and compactions.
-    agentPreset: meta.agentPreset ?? null,
+    // The preset the session actually ran, from `agent-preset/selected` first.
+    agentPreset: session.agentPreset ?? meta.agentPreset ?? null,
+    presetSource: session.presetSource ?? null,
+    presetConflict: session.presetConflict ? `${session.presetConflict.header} | ${session.presetConflict.selected}` : null,
+    // Workspace identity, and where it came from (request header or session header).
+    workspace: session.workspace ?? null,
+    workspaceSource: session.workspaceSource ?? null,
+    roleSource: session.roleSource ?? null,
+    status: m.status ?? null,
+    // Full counters first, then what the detailed list can show (MET-R08).
+    longSpans: m.longSpansTotal ?? m.longSpans?.length ?? 0,
+    longSpansListed: m.longSpansListed ?? m.longSpans?.length ?? 0,
+    longSpansTruncated: m.longSpansTruncated ?? false,
+    unfinishedSteps: m.unfinished?.steps ?? 0,
+    unfinishedTurns: m.unfinished?.turns ?? 0,
+    unfinishedOpen: m.unfinished?.openTotal ?? m.unfinished?.open?.length ?? 0,
+    unpairedResults: m.unpaired?.results ?? 0,
+    unpairedMessages: m.unpaired?.messages ?? 0,
+    pairViolations: m.unpaired?.stepMismatch ?? 0,
+    unpairedSettlements: m.unpaired?.settlements ?? 0,
+    invalidSpans: m.invalidSpansTotal ?? m.invalidSpans?.length ?? 0,
+    // Time balance and the model split.
+    insideTurnMs: m.insideTurnMs ?? null,
+    turnOnlyMs: m.turnOnlyMs ?? null,
+    overhangMs: m.overhangMs ?? 0,
+    grossCoveredGapMs: m.attribution?.grossCoveredGapMs ?? null,
+    unconfirmedBlockMs: m.unconfirmed?.blockMs ?? 0,
+    unconfirmedMessages: m.unconfirmed?.messages ?? 0,
+    syntheticSeedTurns: (m.unfinished?.open ?? []).filter((o) => o.closedBy === "session/end-seed").length,
+    streamMedianMs: m.streamMs?.median ?? null,
+    finalizeMedianMs: m.finalizeMs?.median ?? null,
+    modelWorkMedianMs: m.modelWorkMs?.median ?? null,
+    decodeTokensPerSec: m.decodeTokensPerSec ?? null,
+    files: session.files,
     provider: meta.provider ?? null,
     reasoningEffort: meta.reasoningEffort ?? null,
     parentSessionId: meta.parentSessionId ?? null,
@@ -196,6 +241,8 @@ function row(session) {
     studioE2eMs: s.e2eMs,
     surfaceTools: session.surface.tools,
     surfaceChars: session.surface.chars,
+    // Kept for old runs; with the default policy this is 0 and long spans are
+    // listed in `longSpans` instead of silently disappearing.
     excluded: m.excluded.steps + m.excluded.toolPairs,
   };
 }
@@ -209,7 +256,8 @@ function flattenMetrics(m) {
     ["covered (union)", secs(m.coveredMs)],
     ["wait only", secs(m.waitOnlyMs)],
     ["active", secs(m.activeMs)],
-    ["unattributed", secs(m.unattributedMs)],
+    ["unattributed (legacy: max(0, gross-covered))", secs(m.unattributedMs)],
+    ["gross-covered gap (signed)", secs(m.attribution?.grossCoveredGapMs)],
     ["model", secs(m.modelMs)],
     ["reasoning blocks", secs(m.reasoningMs)],
     ["answer blocks", secs(m.textMs)],
@@ -217,12 +265,40 @@ function flattenMetrics(m) {
     ["tool time (sum)", secs(m.toolMs)],
     ["duplication (sum - covered)", secs(m.duplicationMs)],
     ["TTFT median", secs(m.ttftMs.median)],
+    ["stream median", secs(m.streamMs?.median)],
+    ["finalize median", secs(m.finalizeMs?.median)],
+    ["model work median", secs(m.modelWorkMs?.median)],
+    ["decode tok/s (stream sample)", m.decodeTokensPerSec === null ? "unavailable" : `${m.decodeTokensPerSec}`],
     ["output tokens", int(m.tokens.output)],
     ["uncached input", int(m.tokens.input)],
     ["cached input", int(m.tokens.cacheRead)],
     ["cache hit", pct(m.tokens.cacheHitRatio)],
-    ["excluded steps / pairs", `${m.excluded.steps} / ${m.excluded.toolPairs}`],
+    ["inside turns", secs(m.insideTurnMs)],
+    ["turn only", secs(m.turnOnlyMs)],
+    ["overhang (outside turns)", secs(m.overhangMs)],
+    ["unconfirmed block time (mismatched messages)", secs(m.unconfirmed?.blockMs ?? 0)],
+    ["synthetic turn closures (end-seed)", (m.unfinished?.open ?? []).filter((o) => o.closedBy === "session/end-seed").length],
+    // Totals stay exact; the detailed list is capped and says so explicitly.
+    ["long spans (kept)", m.longSpansTotal ?? m.longSpans?.length ?? 0],
+    ["long spans listed", `${m.longSpansListed ?? 0} of ${m.longSpansTotal ?? 0}`],
+    ["invalid spans", m.invalidSpansTotal ?? m.invalidSpans?.length ?? 0],
+    ["invalid spans listed", `${m.invalidSpansListed ?? 0} of ${m.invalidSpansTotal ?? 0}`],
+    ["unpaired results / messages / settlements", `${m.unpaired?.results ?? 0} / ${m.unpaired?.messages ?? 0} / ${m.unpaired?.settlements ?? 0}`],
+    ["step id mismatches", `${m.unpaired?.stepMismatch ?? 0}`],
+    ["unfinished steps / tools / turns", `${m.unfinished?.steps ?? 0} / ${m.unfinished?.tools ?? 0} / ${m.unfinished?.turns ?? 0}`],
+    ["unfinished open listed", `${m.unfinished?.openListed ?? 0} of ${m.unfinished?.openTotal ?? 0}`],
+    ["excluded steps / pairs (legacy)", `${m.excluded.steps} / ${m.excluded.toolPairs}`],
   ];
+}
+
+/**
+ * Prompt size per turn. Every turn is a row: a turn with no usage is printed as
+ * `unavailable`, so a missing prompt size is visible instead of silently absent.
+ */
+function promptRows(b) {
+  const byTurn = new Map((b?.promptByTurn ?? []).map((p) => [p.turn, p.promptTokens]));
+  const total = Math.max(b?.turns ?? 0, byTurn.size);
+  return Array.from({ length: total }, (_, i) => [i + 1, byTurn.get(i + 1) ?? "unavailable"]);
 }
 
 function sessionMd(session) {
@@ -234,11 +310,42 @@ function sessionMd(session) {
   const lines = [
     `# ${session.name}`,
     "",
-    `role ${session.role} · depth ${session.depth} · model ${session.modelKey} · preset ${session.agentPreset ?? "unavailable"}`,
+    `role ${session.role} · depth ${session.depth} · model ${session.modelKey} · preset ${session.agentPreset ?? "unavailable"}${session.presetSource ? ` (from ${session.presetSource})` : ""}`,
+    `workspace ${session.workspace ?? "unavailable"}${session.workspaceSource ? ` (from ${session.workspaceSource})` : ""} · status ${m.status ?? "unknown"}`,
     `events ${session.events} in ${session.files} file(s) · duplicates dropped ${session.duplicates} · unparsed lines ${session.badLines}`,
     "",
     "## Clocks",
     kv(flattenMetrics(m)),
+    "",
+    "## Measurement integrity",
+    kv([
+      ["status", m.status ?? "unknown"],
+      [
+        "long spans kept",
+        (m.longSpans ?? []).length === 0
+          ? "none"
+          : `${m.longSpansTotal ?? m.longSpans.length} total, ${m.longSpansListed ?? m.longSpans.length} listed${m.longSpansTruncated ? " (list truncated)" : ""}: ` +
+            m.longSpans.map((x) => `${x.kind} ${x.label} ${secs(x.ms)} (over ${secs(x.thresholdMs)})`).join(" · "),
+      ],
+      [
+        "invalid spans",
+        (m.invalidSpans ?? []).length === 0
+          ? "none"
+          : m.invalidSpans.map((x) => `${x.kind} ${x.label ?? ""} ${x.ms === null ? "no clock" : secs(x.ms)}`).join(" · "),
+      ],
+      ["unpaired results / messages / settlements", `${m.unpaired?.results ?? 0} / ${m.unpaired?.messages ?? 0} / ${m.unpaired?.settlements ?? 0}`],
+      ["step id mismatches", `${m.unpaired?.stepMismatch ?? 0}${(m.pairViolations ?? []).length > 0 ? ` (first: expected ${m.pairViolations[0].expected}, got ${m.pairViolations[0].got})` : ""}`],
+      [
+        "unconfirmed block time",
+        `${secs(m.unconfirmed?.blockMs ?? 0)} from ${m.unconfirmed?.messages ?? 0} message(s) without a matching step; usage and characters are still counted`,
+      ],
+      ["gross-covered gap", `${secs(m.attribution?.grossCoveredGapMs)} (signed; legacy unattributed = ${secs(m.unattributedMs)})`],
+      [
+        "unfinished",
+        `steps ${m.unfinished?.steps ?? 0} · tools ${m.unfinished?.tools ?? 0} · jobs ${m.unfinished?.jobs ?? 0} · turns ${m.unfinished?.turns ?? 0} (${secs(m.unfinished?.ms ?? 0)} open; synthetic seed closures ${(m.unfinished?.open ?? []).filter((o) => o.closedBy === "session/end-seed").length})`,
+      ],
+      ["open items", (m.unfinished?.open ?? []).length === 0 ? "none" : m.unfinished.open.map((x) => `${x.label} age ${secs(x.ms)}`).join(" · ")],
+    ]),
     "",
     "## Roblox Studio",
     kv([
@@ -305,7 +412,14 @@ function sessionMd(session) {
       ["acp folds", int(c.budget?.acpCompressions)],
       ["prompt peak", int(c.budget?.promptPeak)],
       ["project rules blocks", int(c.instructions.projectRulesBlocks)],
+      ["project rules chars", int(c.instructions.projectRulesChars)],
+      ["AGENTS.md blocks", int(c.instructions.agentsMdBlocks)],
+      ["AGENTS.md chars", int(c.instructions.agentsMdChars)],
     ]),
+    "",
+    "### Prompt by turn",
+    "",
+    table(["turn", "prompt tokens"], promptRows(c.budget)),
   ];
   if (s.detail.length) {
     lines.push("", "## Studio calls", "", table(["step", "tool", "ms", "args ch", "result ch"], s.detail.map((d) => [d.step ?? "unavailable", d.name, d.ms, d.argsChars, d.resultChars])));
@@ -345,11 +459,34 @@ function ptcMd(session) {
 }
 
 function groupMd(rows, agg) {
-  const cols = ["session", "role", "executor", "gross", "model", "tool sum", "ptc leaf", "container", "gap unattrib", "out tok"];
-  const body = rows.map((r) => [r.session, r.role, r.executor, secs(r.grossMs), secs(r.modelMs), secs(r.toolSumMs), r.ptcLeafCalls, secs(r.ptcContainerMs), secs(r.unattributedMsBetweenCalls), r.outputTokens]);
-  const stat = (key, label) => {
+  // Last path segment of the workspace: the full cwd is unreadably long in a
+  // table, and the segment is what tells one workspace from another.
+  const ws = (p) => {
+    if (!p) return "unavailable";
+    const parts = String(p).split(/[\\/]+/u).filter(Boolean);
+    return parts[parts.length - 1] ?? p;
+  };
+  const cols = ["session", "workspace", "role", "preset", "executor", "gross", "model", "tool sum", "gap unattrib", "long", "unfinished", "out tok"];
+  const body = rows.map((r) => [
+    r.session,
+    ws(r.workspace),
+    r.role,
+    r.agentPreset ?? "unavailable",
+    r.executor,
+    secs(r.grossMs),
+    secs(r.modelMs),
+    secs(r.toolSumMs),
+    secs(r.unattributedMsBetweenCalls),
+    r.longSpans,
+    r.unfinishedSteps + r.unfinishedTurns,
+    r.outputTokens,
+  ]);
+  // Median/min/max formatted in the metric's own unit: milliseconds are clocks,
+  // characters and tokens are counts and must not be printed as "0.0s".
+  const stat = (key, label, unit = "ms") => {
     const s = spread(rows.map((r) => r[key]));
-    return [label, s.n, secs(s.median), secs(s.min), secs(s.max)];
+    const fmt = unit === "ms" ? secs : int;
+    return [label, s.n, fmt(s.median), fmt(s.min), fmt(s.max)];
   };
   return [
     `# group`,
@@ -372,9 +509,9 @@ function groupMd(rows, agg) {
       stat("ptcLeafUnionMs", "ptc leaf union"),
       stat("gapBetweenCallsMs", "gaps between calls"),
       stat("unattributedMsBetweenCalls", "gaps unattributed"),
-      stat("reasoningChars", "reasoning chars"),
-      stat("compactionInputTokens", "compaction input"),
-      stat("compactions", "compactions"),
+      stat("reasoningChars", "reasoning chars", "count"),
+      stat("compactionInputTokens", "compaction input", "count"),
+      stat("compactions", "compactions", "count"),
       ["surface tools", ...(() => { const s = spread(rows.map((r) => r.surfaceTools)); return [s.n, int(s.median), int(s.min), int(s.max)]; })()],
       ["surface chars", ...(() => { const s = spread(rows.map((r) => r.surfaceChars)); return [s.n, int(s.median), int(s.min), int(s.max)]; })()],
     ]),
@@ -488,7 +625,7 @@ function contextMd(session) {
     "",
     "## Prompt by turn",
     "",
-    table(["turn", "prompt tokens"], (b?.promptByTurn ?? []).map((p, i) => [p.turn ?? i + 1, p.prompt ?? p.tokens ?? "unavailable"])),
+    table(["turn", "prompt tokens"], promptRows(b)),
     "",
     "## Unavailable in this Harness",
     "",
@@ -512,6 +649,7 @@ function main(argv) {
   }
   applyMaxSpan(options);
   applyGapCap(options);
+  setExcludeOverSpan(options.excludeOverSpan === true);
 
   if (command === "session" || command === "studio" || command === "surface" || command === "context" || command === "ptc") {
     const spec = options.positionals[0];
@@ -563,8 +701,16 @@ function main(argv) {
         if (Number.isNaN(from)) throw new Error("bad --after timestamp: " + options.after);
         files = files.filter((f) => f.mtime >= from);
       }
-      if (options.limit) files = files.slice(-options.limit);
-      dirs = [...new Set(files.map((f) => path.dirname(f.file)))];
+      // Group first, then apply --limit to SESSIONS: a recompressed session has
+      // two files and used to consume two of the N slots (MET-R07).
+      const byDir = new Map();
+      for (const f of files) {
+        const dir = path.dirname(f.file);
+        if (!byDir.has(dir)) byDir.set(dir, []);
+        byDir.get(dir).push(f);
+      }
+      dirs = [...byDir.keys()];
+      if (options.limit) dirs = dirs.slice(-options.limit);
     }
     sessions = dirs.map((dir) => inspect(dir, options));
     // Parent links come from the parent's own `subagent/catalog`; a child no log
@@ -653,4 +799,3 @@ if (isEntryPoint) {
     process.exitCode = 2;
   }
 }
-
