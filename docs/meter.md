@@ -131,12 +131,19 @@ name is what the log calls it; if you need the mapping, keep it yourself.
   invents overlaps that never happened and understates every total.
 - `toolSumMs` double counts parallel calls on purpose; `toolUnionMs` is the wall-clock
   view. Use the second one for "how long did tools take".
-- A pair whose span exceeds `--max-span` is excluded from all sums and listed under
-  `excludedSpans`. Excluding is honest; clamping would silently hide a hung call.
+- `--max-span` is a detector, not a filter: a span longer than the threshold is kept in every
+  sum and listed under `longSpans`. The old exclusion is available only through
+  `--exclude-over-span`. Excluding is honest; clamping would silently hide a hung call.
 - `--gap-cap` exists only because an older metric used it. The gap decomposition does
   not use a cap.
 
-## The standalone meter against the internal one
+## Validity of the numbers
+
+What each field means, which defect classes were fixed before the 0.1.2 release, and what remains
+approximate is in [meter-validity.md](meter-validity.md); the replay evidence and its limits are
+in [meter-verification.md](meter-verification.md).
+
+## Port from an earlier implementation
 
 The port was checked on six finished historical sessions by running both programs with
 `session --json` and diffing the structured output. Every timing and token metric matched
