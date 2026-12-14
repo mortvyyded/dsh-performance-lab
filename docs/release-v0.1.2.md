@@ -1,4 +1,4 @@
-﻿# v0.1.2 — release candidate
+# v0.1.2 — release candidate
 
 Prepared 2026-12-14. This file is the release candidate's audit, not a publication:
 no tag, no GitHub release and no `npm publish` has been done for 0.1.2. NPM stays
@@ -55,6 +55,11 @@ must be decided together with the publication itself.
   The synthetic generator was bounded so `fixtures/manifest.json` stays stable.
 - There are 106 unit tests plus the self-test; `tests/package.test.mjs` checks
   that the packed tarball keeps its documented link set.
+- The automated set is desktop-free. The keyboard patch keeps two static
+  assertions (chord mapping, honest `verification`); its live Notepad round-trip
+  was removed because it borrowed a real window, could overwrite a document and
+  closed the process with `taskkill /F`. The live procedure remains a manual step
+  in the patch README.
 
 ### Desktop patch
 
@@ -62,6 +67,9 @@ must be decided together with the publication itself.
   onto the official 0.6.11 release. See `patches/README.md` for the base and
   patched hashes. Version 0.6.9 stays a local-only experiment and is not part of
   this branch.
+- CI re-checks that rebase against the exact registry tarball: tarball size and
+  sha256, base file hash, `git apply`, `node --check`, reverse and the restored
+  base hash. The job neither installs nor runs the plugin and needs no desktop.
 
 ### Documentation
 
@@ -78,11 +86,11 @@ runtime files, licences and the two readmes.
 | metric | value |
 |---|---|
 | files | 21 |
-| packed | 73 378 bytes |
-| unpacked | 259 477 bytes |
-| shasum (sha1) | `a2063efc24b8672a60a7e12bc0514e29d7692e1a` |
-| integrity (sha512) | `sha512-mQzsP/G+g0+yfGf6n+F79n0zmorgQmrmAJXpW8zRkwHHIOUM3fP6CoPjyOOGHnu6Ofgg+YsNC7gvgb2JmA3PzQ==` |
-| sha256 | `e110cfee4e5e9a9f95bbac4832c109c5ba7bea5315e4edf2795b8793545e8315` |
+| packed | 74 057 bytes |
+| unpacked | 261 254 bytes |
+| shasum (sha1) | `19054d0616b7923521b36ae2115b57b174423b31` |
+| integrity (sha512) | `sha512-ct91ue0rYXw0DVj+wfyOzHVUgYryNUOkfdmPFwtf9sBeDRHaL+FnqsRNkSWoR2OfBVE2v/O26vYVMmhnWixG2w==` |
+| sha256 | `c90f9ef09a671be1ecce54ffbceb8e39d0558a82fc0ff48863f9ee5caff16fd9` |
 
 Composition: `LICENSE`, `LICENSE-DOCS`, `README.md`, `README.ru.md`, `CHANGELOG.md`,
 `THIRD_PARTY_NOTICES.md`, `package.json`, two schema files, `bin/dsh-meter.mjs`,
@@ -91,15 +99,15 @@ Composition: `LICENSE`, `LICENSE-DOCS`, `README.md`, `README.ru.md`, `CHANGELOG.
 Verify a tarball before installing:
 
 ```sh
-sha1sum dsh-meter-0.1.2.tgz        # a2063efc24b8672a60a7e12bc0514e29d7692e1a
+sha1sum dsh-meter-0.1.2.tgz        # 19054d0616b7923521b36ae2115b57b174423b31
 npm install ./dsh-meter-0.1.2.tgz
 dsh-meter --help
 ```
 
 ## 4. Code delta
 
-Against `origin/main` (3da05c8), the publication branch adds 3 commits over 44
-files: +3 405 / −430 lines. The bulk of it is `src/measure.mjs` (+654/−195), the
+Against `origin/main` (3da05c8), the publication branch adds 4 commits over 48
+files: +3 532 / −539 lines. The bulk of it is `src/measure.mjs` (+654/−195), the
 new `src/lib/logfs.mjs`, the fixtures and the tests.
 
 ## 5. What this release does not claim
