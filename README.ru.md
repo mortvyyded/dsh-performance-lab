@@ -1,4 +1,4 @@
-# dsh-meter (по-русски)
+﻿# dsh-meter (по-русски)
 
 [![CI](https://github.com/mortvyyded/dsh-performance-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/mortvyyded/dsh-performance-lab/actions/workflows/ci.yml)
 
@@ -64,7 +64,7 @@ dsh-meter session ~/.dsh/sessions/<каталог-сессии>
 |---|---|
 | формат журнала | `session.v4.jsonl` (обычный и `.zstd`), DeepSeek Harness 0.2.3-alpha.2, desktop, nightly, win-x64 |
 | Node на прогонах из `research/` | v26.13.0 |
-| ОС автора | Windows; Linux и macOS прогонялись в публичном CI репозитория (ubuntu-latest и macos-latest, зелёные) |
+| ОС автора | Windows; Linux и macOS входят в CI-матрицу репозитория (ubuntu-latest и macos-latest) |
 
 Изменение формата журнала в будущей версии Harness даст `unavailable` или падение
 схемы, а не молча неверное число: читатель считает неразобранные строки и печатает их.

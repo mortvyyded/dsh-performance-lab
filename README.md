@@ -1,4 +1,4 @@
-# dsh-meter
+﻿# dsh-meter
 
 [![CI](https://github.com/mortvyyded/dsh-performance-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/mortvyyded/dsh-performance-lab/actions/workflows/ci.yml)
 
@@ -175,8 +175,10 @@ edit. The metric contract is versioned (`schemaVersion: 1`).
 | operating system exercised by the author | Windows |
 | CI matrix | Windows, Linux and macOS on Node 22.15 and 24 |
 
-The CI matrix runs on every push: seven jobs cover Windows, Linux and macOS on Node 22.15 and
-24, plus a Windows-only job for the patch diffs. A log format change in a future Harness
+CI runs on pull requests and on pushes to `main`. Eight jobs: six meter configurations
+(Windows, Linux and macOS × Node 22.15 and 24) and two Windows-only patch checks — the 0.6.7
+diff chain with its static tests, and the 0.6.11 rebase (apply, compile, reverse, base hash).
+A log format change in a future Harness
 version will show up as `unavailable` metrics or a schema failure, not as a silently wrong
 number: the reader counts unparsed lines and prints them. Nothing here claims compatibility
 with every Harness version — the contract is the `session.v4` log format this tool was built

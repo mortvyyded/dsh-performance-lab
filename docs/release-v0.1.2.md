@@ -1,4 +1,4 @@
-# v0.1.2 — release candidate
+﻿# v0.1.2 — release candidate
 
 Prepared 2026-12-14. This file is the release candidate's audit, not a publication:
 no tag, no GitHub release and no `npm publish` has been done for 0.1.2. NPM stays
@@ -11,7 +11,7 @@ paused until the package name question below is answered by a maintainer.
 | package | `dsh-meter@0.1.2` |
 | repository | `dsh-performance-lab` |
 | licence | MIT for code; CC BY 4.0 for prose (`LICENSE`, `LICENSE-DOCS`) |
-| engines | `node >=22.13` |
+| engines | `node >=22.15` |
 | runtime dependencies | none |
 | release date | 2026-12-14 |
 
@@ -27,14 +27,19 @@ must be decided together with the publication itself.
 - A session's elapsed time is the union of its passive spans, capped by the log
   window. A span that runs past the last record is measured to the last record,
   not to "infinity".
-- Model time (`modelMs`) is reported separately from the span; tool time counts
-  only tool calls that both started and finished. The two never overlap in the
-  total.
+- Model time (`modelMs`) is the model step interval; tool time counts only tool
+  calls that both started and finished. The two kinds of interval may overlap
+  (a tool call can run while the model step is open): `coveredMs` is their union,
+  `toolUnionMs` is the wall-clock view of tool time, and `duplicationMs` reports
+  `max(0, modelMs + toolSumMs − coveredMs)`, i.e. how much of the sum is
+  double-counted.
 - Unmatched, unfinished and orphaned records are first-class outcomes:
   `unfinishedTools`, `unpaired`, `rejected` and per-session `status` replace the
   silent zero. `totals` is always the sum of the per-session buckets.
-- Turn identities come from the record payload (`turnId`/`seed`); pairing uses
-  turn id plus step, and a repeated `(turn, step)` pair is counted once with a
+- Turn identities come from the record payload (`turnId`/`seed`); `pairViolations`
+  records a model step whose `step/start` and `assistant/message` steps disagree.
+  Tool calls and their results are paired by `callId`; a call without a result
+  stays `unpaired`. A repeated `(turn, step)` pair is counted once with a
   duplicate counter instead of being summed twice.
 - Every report names its `sources` and carries `labels`, so a report can be read
   without the command line that produced it. `coveredMs` is documented as
@@ -86,11 +91,11 @@ runtime files, licences and the two readmes.
 | metric | value |
 |---|---|
 | files | 21 |
-| packed | 74 057 bytes |
-| unpacked | 261 254 bytes |
-| shasum (sha1) | `19054d0616b7923521b36ae2115b57b174423b31` |
-| integrity (sha512) | `sha512-ct91ue0rYXw0DVj+wfyOzHVUgYryNUOkfdmPFwtf9sBeDRHaL+FnqsRNkSWoR2OfBVE2v/O26vYVMmhnWixG2w==` |
-| sha256 | `c90f9ef09a671be1ecce54ffbceb8e39d0558a82fc0ff48863f9ee5caff16fd9` |
+| packed | 74 128 bytes |
+| unpacked | 261 364 bytes |
+| shasum (sha1) | `83fbad6b0c678b229c35ab104d92526bc3175076` |
+| integrity (sha512) | `sha512-ze6ezzBOo7Hsxwk8jGYzuwfz0zVhuKAy4XQfD0hbUIUEGqh8J1ZBNKd+GldjwvP6nPBiNoFlZv7np/52pZAQxg==` |
+| sha256 | `8337a0a5861e3887435454fe6115b9a4086dd01bcfae850fd4310897b35d285c` |
 
 Composition: `LICENSE`, `LICENSE-DOCS`, `README.md`, `README.ru.md`, `CHANGELOG.md`,
 `THIRD_PARTY_NOTICES.md`, `package.json`, two schema files, `bin/dsh-meter.mjs`,
@@ -99,16 +104,19 @@ Composition: `LICENSE`, `LICENSE-DOCS`, `README.md`, `README.ru.md`, `CHANGELOG.
 Verify a tarball before installing:
 
 ```sh
-sha1sum dsh-meter-0.1.2.tgz        # 19054d0616b7923521b36ae2115b57b174423b31
+sha1sum dsh-meter-0.1.2.tgz        # 83fbad6b0c678b229c35ab104d92526bc3175076
 npm install ./dsh-meter-0.1.2.tgz
 dsh-meter --help
 ```
 
 ## 4. Code delta
 
-Against `origin/main` (3da05c8), the publication branch adds 4 commits over 48
-files: +3 532 / −539 lines. The bulk of it is `src/measure.mjs` (+654/−195), the
-new `src/lib/logfs.mjs`, the fixtures and the tests.
+The publication branch is a linear set of commits on top of the public `main`;
+the exact list and the line-level difference are in `public.diff` in the review
+package. The bulk of the code change is `src/measure.mjs`, the new
+`src/lib/logfs.mjs`, the regenerated fixtures and their tests; documentation and
+the desktop patch are the rest. Commit counts and line totals are intentionally
+not repeated here — they change with every documentation edit.
 
 ## 5. What this release does not claim
 

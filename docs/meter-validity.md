@@ -1,4 +1,4 @@
-# Measurement validity
+﻿# Measurement validity
 
 This note documents what the numbers mean and which confirmed defect classes were fixed in the
 meter before the 0.1.2 release candidate. It is about the validity of numbers that were already
@@ -21,9 +21,10 @@ intervals and reports both sums and unions:
 | `status` | `complete`, `unfinished` or `empty`, derived from open turns, jobs and tool calls. |
 
 `unpaired` counts `tool/call` without `tool/result`, steps without an assistant message and jobs
-without a settlement. `unfinished` lists open items with an upper-bound `openMs`; that estimate is
-reported, never added to the sums. `pairViolations` records a tool result that belongs to a
-different step than the call it was paired with.
+without a settlement. Tool calls and their results are paired by `callId`. `unfinished` lists open
+items with an upper-bound `openMs`; that estimate is reported, never added to the sums.
+`pairViolations` concerns model steps: it records a `step/start` and an `assistant/message` whose
+explicit step numbers disagree.
 
 ## Confirmed defect classes and their fixes
 
@@ -63,7 +64,7 @@ fixed and has a regression test:
 | R01 | `streamMs`, `finalizeMs`, `modelWorkMs` were computed but never reached JSON, Markdown or the contract | exported and documented, including `decodeTokensPerSec`. |
 | R02 | a tool call inside a turn whose result arrived after `turn/end` broke the gross/covered balance | `insideTurnMs`, `turnOnlyMs`, `overhangMs` split the intervals; identities are asserted in tests. |
 | R03 | after `session/end-seed`, an event extended the previous turn | seed closes open turns as `[start, seed]` and removes them from accounting. |
-| R04 | `step/start step=1` was paired with `assistant step=2` | pairing requires matching explicit ids; violations are collected in `pairViolations`. |
+| R04 | `step/start step=1` was paired with `assistant step=2` | model steps pair only on matching explicit step ids, tool calls pair on `callId`; violations are collected in `pairViolations`. |
 | R05 | identical `type/time/data` with different `seq` were deduplicated | dedupe key includes `seq`; verbatim copies still collapse. |
 | R06 | workspace was derived from the session name; nested and flat presets were ignored | `workspaceOf` priority: explicit workspace, then `cwd`, then the bucket directory; preset and role from flat or nested headers. |
 | R07 | `--limit` cut files before grouping | directories are grouped first, then limited. |
