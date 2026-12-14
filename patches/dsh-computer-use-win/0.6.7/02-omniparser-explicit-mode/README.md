@@ -50,9 +50,9 @@ the MCP server. The setting is read when the server starts (`WCU_SETTINGS_JSON`)
 
 ## Hashes
 
-The patch was regenerated from the 0.6.7 files during the PUBLISH-04 check and re-measured
-against the official tarball in the PUBLISH-05 audit, so the numbers below are measured on
-both sides:
+The patch was regenerated from the 0.6.7 files during the round-trip check that accompanied
+publication and re-measured against the official tarball in a later audit, so the numbers
+below are measured on both sides:
 
 | file | before (0.6.7 base / after patch 03) | after patch 02 |
 |---|---|---|

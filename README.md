@@ -112,9 +112,11 @@ done by hand, not by the meter, plus the CLI, schema and log-reader tests.
 
 ### As a package
 
-There is no published npm release yet, so `npm install -g dsh-meter` does not work today
-and this README does not document it as a supported path. The tarball is what a release
-will publish, and it can be built and installed locally:
+The unscoped name `dsh-meter` is already taken on npm by an unrelated package, so
+`npm install -g dsh-meter` installs that other package — not this tool. This project has no
+published release yet, and this README does not document the registry name as an install path.
+A future release would need a scoped name. Until then, the tarball is what a release will
+publish, and it can be built and installed locally:
 
 ```bash
 npm pack                                  # dsh-meter-<version>.tgz

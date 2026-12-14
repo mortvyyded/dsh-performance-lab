@@ -153,8 +153,60 @@ jobs:
           $env:WCU_INSTALL = $tree
           node (Join-Path $P '03-visual-stale-area-digest/test-visual-controls.mjs')
           if ($LASTEXITCODE -ne 0) { throw 'visual-controls tests failed' }
-          # The keyboard suite's two static assertions only: its third case needs
-          # a live desktop and a readable Notepad editor.
-          node --test --test-name-pattern='chord builder|verification is not' `
-            (Join-Path $P '01-keyboard-and-verifyvalue/tests/keyboard.test.mjs')
+          # Two static assertions only; the live keyboard round-trip is manual and
+          # is deliberately not shipped as an automated test.
+          node --test (Join-Path $P '01-keyboard-and-verifyvalue/tests/keyboard.test.mjs')
           if ($LASTEXITCODE -ne 0) { throw 'keyboard static tests failed' }
+
+  patches-0.6.11:
+    name: patch 04 on 0.6.11 (windows, node 22)
+    runs-on: windows-latest
+    # Patch 04 is also rebased onto 0.6.11. This job checks the diff against the
+    # exact registry tarball: apply, compile, reverse, and the base hash restored.
+    # It does not install or run the plugin and needs no desktop.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.15.0
+      - name: Download and verify the pristine 0.6.11 tarball
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'wcu0611'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $url = 'https://registry.npmjs.org/dsh-computer-use-win/-/dsh-computer-use-win-0.6.11.tgz'
+          Invoke-WebRequest -Uri $url -OutFile "$dir/wcu.tgz" -UseBasicParsing
+          if ((Get-Item "$dir/wcu.tgz").Length -ne 1053784) { throw "tarball size changed" }
+          $sha = (Get-FileHash "$dir/wcu.tgz" -Algorithm SHA256).Hash
+          if ($sha -ne '4E6959878CC84BF6C6B292E3BD4FF449C3D0895F654301D7E15687F64FDD618D') {
+            throw "tarball sha256 changed: $sha"
+          }
+          tar -xzf "$dir/wcu.tgz" -C $dir
+      - name: Apply, compile, reverse, restore the base hash
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'wcu0611'
+          Set-Location (Join-Path $dir 'package')
+          git init -q
+          git config core.autocrlf false
+          git config core.eol lf
+          $base = (Get-FileHash 'mcp/dsh-plugin.mjs' -Algorithm SHA256).Hash
+          if ($base -ne '836B9239715F4B9EBC33CC54B9E27332953D3368D275DDCDCBFAEBE2639DCBF4') {
+            throw "base mcp/dsh-plugin.mjs changed: $base"
+          }
+          $diff = Join-Path $env:GITHUB_WORKSPACE 'patches/dsh-computer-use-win/0.6.11/04-mcp-tool-on-demand/04-mcp-tool-on-demand.diff'
+          git -c core.autocrlf=false apply -p1 $diff
+          if ($LASTEXITCODE -ne 0) { throw 'apply failed' }
+          $patched = (Get-FileHash 'mcp/dsh-plugin.mjs' -Algorithm SHA256).Hash
+          if ($patched -ne '99158338A46D01630B43073FC5B673D5F9975F8B5A9A9292CF3A8A46229DEA66') {
+            throw "patched hash mismatch: $patched"
+          }
+          node --check 'mcp/dsh-plugin.mjs'
+          if ($LASTEXITCODE -ne 0) { throw 'node --check failed' }
+          git -c core.autocrlf=false apply --reverse -p1 $diff
+          if ($LASTEXITCODE -ne 0) { throw 'reverse failed' }
+          $restored = (Get-FileHash 'mcp/dsh-plugin.mjs' -Algorithm SHA256).Hash
+          if ($restored -ne $base) { throw "reverse did not restore the base: $restored" }
+          "patch 04 on 0.6.11: apply, compile, reverse and base hash verified"

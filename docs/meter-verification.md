@@ -12,8 +12,7 @@ and a regression test. The fixtures are generated, not copied from real sessions
 --check` fails when the tree and the generator disagree.
 
 ```sh
-node --test
-node tests/selftest.mjs
+npm test                                  # 106 unit tests + tests/selftest.mjs
 node scripts/generate-fixtures.mjs --check
 ```
 
@@ -68,7 +67,7 @@ that two steps never closed when the process was restarted — previously a sile
 | model | 39 938.4 s | 41 408.9 s | +1 470.5 s |
 | tool | 32 468.8 s | 33 627.1 s | +1 158.2 s |
 | unattributed | 3 850.9 s | 1 222.2 s | −2 628.7 s (−68 %) |
-| long spans | not shown | 9, including 48 385.8 s and 17 211.1 s | listed |
+| long spans | not shown | 8, no truncation (including 48 385.8 s and 17 211.1 s) | listed |
 
 The large jobs were already covered by other intervals (the work ran in parallel), so the union
 does not grow by their full length. What changes is that they are now visible and can no longer
@@ -77,8 +76,11 @@ disappear silently.
 ## 3. Parity check after the second review round
 
 An independent review reproduced ten further defects (R01–R10 in
-[meter-validity.md](meter-validity.md)) and then compared the previous and current builds on the
-same archives again. The totals matched bit for bit:
+[meter-validity.md](meter-validity.md)). Two builds were then run over the same archive bytes again:
+`fed6815`, the round-one state before the R-classes were repaired (not published), and the candidate
+after those repairs. The R-classes change edge-case accounting — overhang, seed resume, step
+mismatch, sequence identity, truncation counters — not the metric definitions, so on these archives
+every total matched bit for bit:
 
 | quantity | long session | 25-session group |
 |---|---|---|
@@ -93,6 +95,10 @@ same archives again. The totals matched bit for bit:
 The same replay added the decomposition that the earlier build did not print:
 `insideTurnMs = 26 923 647`, `overhangMs = 0`, `turnOnlyMs = 407 663`, stream 1 467 ms,
 finalize 1 ms, block work 1 466 ms, decode 209 tokens/s.
+
+The parity check answers a narrow question: these ten repairs did not move these numbers. It does not
+show that the candidate is correct in general — that rests on the fixtures — and it cannot be
+regenerated from the repository alone, because `fed6815` is not published.
 
 ## 4. What this does not prove
 

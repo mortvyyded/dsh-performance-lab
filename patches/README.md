@@ -79,9 +79,9 @@ thank-you to `@mortvyyded` in the release notes.
 4. **Windows line endings.** Apply with `git -c core.autocrlf=false apply -p1 <diff>`. With
    `core.autocrlf=true`, `git apply` writes CRLF into the touched files and none of the
    hashes below match, although the change is textually right.
-5. **Test, do not trust.** Each patch ships the test used to accept it. They are
-   deterministic and need no desktop session, except the runtime part of the keyboard test,
-   which opens Notepad and is environment-dependent (see its README).
+5. **Test, do not trust.** Each patch ships the static tests used to accept it. They are
+   deterministic and need no desktop session. The live keyboard round-trip is a manual step
+   (see its README); it is not shipped as an automated test and must not run in CI.
 6. **Verified against the pristine tarball.** The chain below was applied to the official
    0.6.7 tarball from the registry, and reversed to byte-identical base files. What was
    *not* done is running the patched plugin against a live DSH session: a clean apply is
@@ -154,10 +154,10 @@ including the PowerShell script.
 
 **Synthetic tests.** `02/test/visual-fallback.test.mjs` — 9/9. `03/test-visual-controls.mjs`
 — 9/9 synthetic scenarios (unchanged frame, change outside the region, repaint inside it,
-moved window, occluded window, foreign pid, expired id). `01/tests/keyboard.test.mjs` — the
-two deterministic assertions pass; its third case drives a real Notepad window and needs a
-live desktop.
+moved window, occluded window, foreign pid, expired id). `01/tests/keyboard.test.mjs` — two
+static assertions (fixed virtual-key mapping, honest `verification`); they read the patched
+sources and need no desktop session. The live keyboard round-trip is manual only.
 
 **What this does not prove.** Applying cleanly and passing synthetic tests is not functional
 acceptance on a live DSH: the patched plugin was not run against a real session here, and
-the runtime keyboard case is documented below as environment-dependent.
+delivery confirmation through `verifyValue` remains environment-dependent.

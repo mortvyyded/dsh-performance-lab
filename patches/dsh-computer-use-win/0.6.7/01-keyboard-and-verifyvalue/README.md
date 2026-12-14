@@ -30,7 +30,7 @@ discarded it".
 | `scripts/windows-uia.ps1` | `3D50D6D706928BD85D5C7ECFBCCB11D483F299746806F28B231C8FBBD702EC01` | `EFFBC5581F552174C68002E923B7D080084689648D33C0629286D8E5E0A8EBCE` |
 | `mcp/server.mjs` | `66162685A44B22579CC74FF8FDAC6089ABBA40B59BDA61CCB1813DD1353CCC15` | `B90206BC31F7F71D8BE3A695044173822394E8DA018461303F3186D65AC31204` |
 
-These are the values measured during the PUBLISH-04 round-trip check (see the
+These are the values measured during the round-trip check that accompanied the publication (see the
 [index](../../../README.md#what-was-verified-here-and-how)): reversed in the order 04, 01, 02,
 03b, 03a the files return to the hashes above, and re-applied forward they return to the
 installed package byte for byte. Against a clean 0.6.7 the same two files differ in the
@@ -51,24 +51,29 @@ spawned per session, so the C# helper is only reloaded with the server.
 ## Verify
 
 ```sh
-WCU_INSTALL=<plugin dir> node --test tests/keyboard.test.mjs
+WCU_INSTALL=<patched package dir> node --test tests/keyboard.test.mjs
 ```
 
-Covers: the chord builder's virtual-key mapping (static), the `verification` branch (static), and a live
-round-trip that opens a temporary Notepad window, types into it and closes it. The acceptance matrix run
-by hand was 8/8 under `ru-RU 0419`: `Ctrl+A/C/V/Z`, `Ctrl+Shift+Left`, `Alt+F4`, `Ctrl+S`.
+Two static assertions: the chord builder's virtual-key mapping and the `verification` branch. They read
+the patched sources; they open no window and need no desktop session.
 
-**The live case is environment-dependent.** In the PUBLISH-05 audit the two static assertions passed
-and the Notepad round-trip failed: `type_text` took the clipboard-paste path and returned no
-`verifyValue` at all, because the backend could not resolve a readable text control for the Notepad
-editor (`focusedControl: null` in the same reply). `verifyValue` is therefore best-effort by design:
+The live round-trip — type into a real control and read the field back — is a manual acceptance step,
+not a shipped test. It would have to borrow a real window, may select the wrong one, and can destroy
+its contents, so the automated set stops at the two static checks. The manual acceptance matrix was
+8/8 under `ru-RU 0419`: `Ctrl+A/C/V/Z`, `Ctrl+Shift+Left`, `Alt+F4`, `Ctrl+S`.
+
+**Delivery confirmation is best-effort.** In one audit the two static assertions passed while a manual
+Notepad round-trip could not confirm `verifyValue`: `type_text` took the clipboard-paste path and
+returned no `verifyValue` at all, because the backend could not resolve a readable text control for
+the Notepad editor (`focusedControl: null` in the same reply). `verifyValue` is therefore
+best-effort by design:
 
 - it appears only when the target exposes a text control whose value can be read back through UIA;
 - it is absent — not empty, not `"sent"` — when the backend cannot read the field, and a caller must
   not read its absence as success;
-- the runtime test asserts a hard requirement (`verifyValue === "abc"`) and will fail on a machine
-  where Notepad's editor is not readable through UIA. Run it with a desktop available, and treat a
-  failure there as "this environment cannot confirm delivery", not as "the patch is broken".
+- a live check that requires `verifyValue === "abc"` will fail on a machine where the editor is not
+  readable through UIA. Treat that as "this environment cannot confirm delivery", not as "the patch
+  is broken".
 
 That limitation is not a reason to skip the keyboard fix: the chord mapping is what made `Ctrl+A`
 work under a non-Latin layout, and it is proven by the static assertion regardless of the readback.

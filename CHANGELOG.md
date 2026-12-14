@@ -45,6 +45,19 @@ exactly the ones where the old value encoded a defect.
   and `docs/meter-verification.md` (fixtures, archived-log replays and their limits). Both ship
   with the repository, not with the package.
 
+### Packaging and verification
+
+- The keyboard patch ships two static checks only. Its live Notepad round-trip was removed from
+  the automated suite: it borrowed an arbitrary window, could overwrite a user's document, and
+  closed the process with `taskkill /F`. The manual acceptance procedure stays in the patch
+  README, outside the automated set.
+- CI now re-applies patch 04 to the exact official 0.6.11 tarball: verifies the tarball and base
+  hashes, applies the diff, runs `node --check`, reverses it and checks that the base hash is
+  restored. The job neither installs nor runs the plugin and needs no desktop.
+- README (both languages) states that the unscoped `dsh-meter` name on npm belongs to an
+  unrelated package; the supported path is the local tarball, and a release would need a scoped
+  name.
+
 ### Fixed
 
 - The CLI entry point starts with `#!/usr/bin/env node`. Without that line the command shim
@@ -185,7 +198,8 @@ First public release of the tool, its fixture suite and the research it came fro
   second application or a foreign base is refused. Details in `patches/README.md`.
 - The synthetic patch tests pass (visual-fallback 9/9, visual-controls 9/9). The keyboard
   suite's live Notepad case is environment-dependent: `verifyValue` is best-effort and its
-  absence is not a success. That case is reported as unverified, not as passed.
+  absence is not a success. That case is reported as unverified, not as passed. (0.1.2 removes
+  it from the automated suite; see the 0.1.2 section.)
 - `check-export` and `privacy-history` both report clean across the working tree, every
   commit reachable from `main`, and the files the npm package would publish.
 
