@@ -158,7 +158,7 @@ jobs:
           node --test (Join-Path $P '01-keyboard-and-verifyvalue/tests/keyboard.test.mjs')
           if ($LASTEXITCODE -ne 0) { throw 'keyboard static tests failed' }
 
-  patches-0.6.11:
+  patches-0-6-11:
     name: patch 04 on 0.6.11 (windows, node 22)
     runs-on: windows-latest
     # Patch 04 is also rebased onto 0.6.11. This job checks the diff against the
