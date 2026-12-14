@@ -1,4 +1,4 @@
-﻿# v0.1.2 — release candidate
+# v0.1.2 — release candidate
 
 Prepared 2026-12-14. This file is the release candidate's audit, not a publication:
 no tag, no GitHub release and no `npm publish` has been done for 0.1.2. NPM stays
@@ -91,11 +91,11 @@ runtime files, licences and the two readmes.
 | metric | value |
 |---|---|
 | files | 21 |
-| packed | 74 128 bytes |
-| unpacked | 261 364 bytes |
-| shasum (sha1) | `83fbad6b0c678b229c35ab104d92526bc3175076` |
-| integrity (sha512) | `sha512-ze6ezzBOo7Hsxwk8jGYzuwfz0zVhuKAy4XQfD0hbUIUEGqh8J1ZBNKd+GldjwvP6nPBiNoFlZv7np/52pZAQxg==` |
-| sha256 | `8337a0a5861e3887435454fe6115b9a4086dd01bcfae850fd4310897b35d285c` |
+| packed | 74 119.Replace(',',' ') bytes |
+| unpacked | 261 358.Replace(',',' ') bytes |
+| shasum (sha1) | `4d7d81aa3dd6a9be768ba77871c537c547a4c18a` |
+| integrity (sha512) | `sha512-5sX2VYge5ZkgeUwXPIQoRQ9SHnHYKnF+LQOHV5tvqK4acjIg0fB2yi3+xWiRu/NZGpgcE3fZWhcCWhCljXU2pw==` |
+| sha256 | `e69f75e168851ee81cbabcb7ab36a2cdc9f8b2a02c1461b8e29b8f875b9876e4` |
 
 Composition: `LICENSE`, `LICENSE-DOCS`, `README.md`, `README.ru.md`, `CHANGELOG.md`,
 `THIRD_PARTY_NOTICES.md`, `package.json`, two schema files, `bin/dsh-meter.mjs`,
@@ -104,7 +104,7 @@ Composition: `LICENSE`, `LICENSE-DOCS`, `README.md`, `README.ru.md`, `CHANGELOG.
 Verify a tarball before installing:
 
 ```sh
-sha1sum dsh-meter-0.1.2.tgz        # 83fbad6b0c678b229c35ab104d92526bc3175076
+sha1sum dsh-meter-0.1.2.tgz        # 4d7d81aa3dd6a9be768ba77871c537c547a4c18a
 npm install ./dsh-meter-0.1.2.tgz
 dsh-meter --help
 ```

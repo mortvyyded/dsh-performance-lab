@@ -1,4 +1,4 @@
-﻿# dsh-meter
+# dsh-meter
 
 [![CI](https://github.com/mortvyyded/dsh-performance-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/mortvyyded/dsh-performance-lab/actions/workflows/ci.yml)
 

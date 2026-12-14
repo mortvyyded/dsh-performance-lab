@@ -1,4 +1,4 @@
-﻿# Measurement validity
+# Measurement validity
 
 This note documents what the numbers mean and which confirmed defect classes were fixed in the
 meter before the 0.1.2 release candidate. It is about the validity of numbers that were already
