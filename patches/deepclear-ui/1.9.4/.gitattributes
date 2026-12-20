@@ -1,0 +1,2 @@
+# The diff must keep CRLF to apply to DeepClear's CRLF client.js.
+01-running-label.patch -text
