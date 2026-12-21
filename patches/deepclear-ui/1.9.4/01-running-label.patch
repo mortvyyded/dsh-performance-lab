@@ -1,0 +1,13 @@
+diff --git a/client.js b/client.js
+index 137e534..fc68c0a 100644
+--- a/client.js
++++ b/client.js
+@@ -1667,7 +1667,7 @@ body:not([data-ds-dark-theme]) [class*="_sessionRow"][class*="_selected"] {
+           const font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily
+           context.font = font
+           context.textBaseline = 'middle'
+-          const text = 'Deep thinking for ' + seconds + 's. . .'
++          const text = 'Running for ' + seconds + 's. . .'
+           const width = context.measureText(text).width
+           const accent = (getComputedStyle(row).getPropertyValue('--dc-accent') || '').trim() || '#7aaaff'
+           const band = motion.matches ? -1e4 : ((now % 2600) / 2600) * (width + 140) - 70

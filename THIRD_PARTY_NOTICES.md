@@ -1,7 +1,8 @@
 # Third-party notices
 
 `dsh-meter` reads DeepSeek Harness session logs. It does not contain, link against or
-redistribute any part of DeepSeek Harness, of the Computer Use plugin, or of any model.
+redistribute any part of DeepSeek Harness, of the Computer Use plugin, of `dsh-auto-title`,
+of `deepclear-ui`, or of any model.
 
 ## How this repository is licensed
 
@@ -22,6 +23,8 @@ material.
 | DeepSeek Harness packages `@deepseek-ai/dsh-*` | 0.2.3-alpha.2 | MIT | installed packages' `LICENSE` files; <https://github.com/deepseek-ai> |
 | DeepSeek Harness desktop app | channel `nightly` | not verified in this repository | <https://download.deepseek.com/dsh-desk/feeds/win-x64/> |
 | `dsh-computer-use-win` | 0.6.7 (patches 01–04) and 0.6.11 (patch 04 rebase only) | MIT | <https://github.com/Yu-tao-Li/dsh-computer-use-win> |
+| `dsh-auto-title` | 1.7.0 | MIT, © 2026 WhatCannotBeSaid | <https://github.com/WhatCannotBeSaid/dsh-auto-title> |
+| `deepclear-ui` | 1.9.4 | MIT, © 2026 DeepClear UI contributors | <https://github.com/KUN-NNN/deepclear-ui> |
 | `@el4cteo/roblox-devforum-mcp` | 1.4.1 | MIT | npm package metadata |
 | `dsh-vision-router` | 3.5.0 | MIT | <https://github.com/ysr666/dsh-vision-router> |
 | `billion-context` | 0.1.219 | MIT | <https://github.com/ranxianglei/billion-context> |
@@ -30,8 +33,14 @@ material.
 
 ## Patches
 
-Everything under `patches/` is a diff against `dsh-computer-use-win` (MIT, © Yu-tao-Li). The record
-is split by the version the diffs were cut against:
+Everything under `patches/` is a version-pinned diff, not a copy of an upstream package.
+Only the changes, their base and patched hashes, our own tests and our notes are published;
+the upstream packages remain under their own MIT licences. Our diff material and own code in
+`patches/` are offered under this repository's MIT licence.
+
+### `dsh-computer-use-win` (MIT, © Yu-tao-Li)
+
+The record is split by the version the diffs were cut against:
 
 - `patches/dsh-computer-use-win/0.6.7/` — the historical set: patches 01, 02, 03 and 04 written and
   tested against 0.6.7. These four diffs apply to that version and are not maintained against 0.6.11.
@@ -43,6 +52,19 @@ own tests. If you apply a patch and then redistribute the patched package, keep 
 copyright notice and licence text. The new file
 `patches/.../02-omniparser-explicit-mode/patch/visual-fallback.mjs` is our own work, offered under
 this repository's MIT licence.
+
+### `dsh-auto-title` 1.7.0 (MIT, © 2026 WhatCannotBeSaid)
+
+`patches/dsh-auto-title/1.7.0/` contains `01-title-policy.patch`, a policy test and notes. The
+upstream package is not redistributed. The new file added by the patch, `lib/title-policy.js`, is
+our own work, offered under this repository's MIT licence; applying the patch to a package and
+redistributing that package requires keeping the upstream copyright and licence text.
+
+### `deepclear-ui` 1.9.4 (MIT, © 2026 DeepClear UI contributors)
+
+`patches/deepclear-ui/1.9.4/` contains `01-running-label.patch`, `.gitattributes` and notes. The
+upstream package is not redistributed. If the patched package is redistributed, keep the upstream
+copyright and licence text.
 
 ## Data
 

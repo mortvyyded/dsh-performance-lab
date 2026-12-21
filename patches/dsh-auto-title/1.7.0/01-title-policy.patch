@@ -1,0 +1,685 @@
+diff --git a/lib/index.js b/lib/index.js
+index 712f55abcab62a247bb2b676db5cf0d2ad39fbcc..2f9d37decf6d3267d4dc06cd552d0e1ba1299f56 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -42,17 +42,14 @@ import {
+   ENVIRONMENT_DOMAINS,
+   TYPE_SCHEME_LIMITS,
+   VOCABULARY_LIMITS,
+-  buildSystemPrompt,
+   buildTypeVocabulary,
+   buildVocabulary,
+-  composeSessionTitle,
+   containmentObject,
+   defaultDomainScope,
+   detectCatalogDomains,
+   domainKeyFromWord,
+   frameMessages,
+   normalizeWord,
+-  parseTitleLine,
+   planTypeSchemeWrite,
+   resolveAliasLimit,
+   resolveDomainLimit,
+@@ -64,6 +61,13 @@ import {
+   validateDomainCreate,
+   validateDomainEdit,
+ } from './title-format.js'
++import {
++  buildPolicySystemPrompt,
++  parsePolicyAnswer,
++  requestPolicyTitle,
++  shouldRequestTitle,
++  validatePolicyTitle,
++} from './title-policy.js'
+ 
+ /** Provider id. Also the plugin package name, which is what the Host logs. */
+ const PROVIDER_ID = 'dsh-auto-title'
+@@ -1705,6 +1709,14 @@ async function generateTitle(ctx, state, { session, messages, route, signal }) {
+ 
+     const used = trimMessagesToBytes(messages, MAX_INPUT_BYTES)
+     const messageSeqs = used.map((message) => message.seq)
++    const latestText = used[used.length - 1]?.text ?? ''
++    if (!shouldRequestTitle({
++      currentTitle: current?.title,
++      currentSourceKind: current?.source?.kind,
++      latestText,
++    })) {
++      throw new SkipError('no new task signal; keeping the current automatic title')
++    }
+     const framedInput = frameMessages(used)
+     // One vocabulary for the whole answer: the prompt is built from it, the
+     // answer is parsed against it, and a domain learned on the way can still
+@@ -1713,30 +1725,38 @@ async function generateTitle(ctx, state, { session, messages, route, signal }) {
+     // The type scheme is read here, not cached, so a switch made in the settings
+     // page takes effect on the very next title without a restart.
+     const typeVocabulary = currentTypeVocabulary(state)
+-    const system = buildSystemPrompt(state.settings.prompt, vocabulary, typeVocabulary)
+-
++    const system = buildPolicySystemPrompt(state.settings.prompt, vocabulary)
+     const resolved = resolveRoute(ctx, state, session, route)
+-    const raw = await callTitleModel(ctx, system, framedInput, messageSeqs, resolved, session, signal)
+-
+-    const parsed = parseTitleLine(raw, vocabulary, typeVocabulary)
+-    const learned = await applyVocabularyLearning(ctx, state, session.id, parsed, vocabulary)
+-    // A candidate promoted by this answer is the word the model itself wrote, so
+-    // the title can carry the new domain instead of dropping the field.
+-    const parts = learned.promoted === undefined ? parsed : { ...parsed, object: learned.promoted.key }
+-    const title = composeSessionTitle(parts, {
+-      locale: state.settings.locale,
+-      vocabulary: learned.vocabulary,
+-      typeVocabulary,
++    const outcome = await requestPolicyTitle({
++      system,
++      framedInput,
++      callModel: (systemText, input) =>
++        callTitleModel(ctx, systemText, input, messageSeqs, resolved, session, signal),
++      evaluate: (raw) => {
++        const parsed = parsePolicyAnswer(raw, vocabulary, typeVocabulary)
++        const decision = validatePolicyTitle(parsed.title, {
++          vocabulary,
++          typeVocabulary,
++          currentTitle: current?.title,
++          currentSourceKind: current?.source?.kind,
++          latestText,
++        })
++        return { ...decision, parsed }
++      },
+     })
+-    if (title.length === 0) {
++    const raw = outcome.raw
++    const decision = outcome.decision
++    if (!decision.ok) {
++      if (decision.action === 'skip') throw new SkipError(decision.message)
+       throw new Error(
+-        `${PROVIDER_ID}: the title model returned nothing usable; raw answer: ${JSON.stringify(raw)}`,
++        `${PROVIDER_ID}: ${decision.code}: ${decision.message}; raw answer: ${JSON.stringify(raw)}`,
+       )
+     }
+-
+-    const normalized = normalizeSessionTitle(title, Number.MAX_SAFE_INTEGER)
++    const parsed = decision.parsed
++    const learned = await applyVocabularyLearning(ctx, state, session.id, parsed, vocabulary)
++    const normalized = normalizeSessionTitle(decision.title, Number.MAX_SAFE_INTEGER)
+     if (normalized.length === 0) {
+-      throw new Error(`${PROVIDER_ID}: the composed title was empty after normalization`)
++      throw new Error(`${PROVIDER_ID}: the title was empty after normalization`)
+     }
+ 
+     const result = {
+diff --git a/lib/title-policy.js b/lib/title-policy.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..8bb0dad0bd8dd5da80b497ad184558b4f2d01c4f
+--- /dev/null
++++ b/lib/title-policy.js
+@@ -0,0 +1,571 @@
++/**
++ * DSH-TITLE-01: deterministic Russian title policy.
++ *
++ * The policy is deliberately separate from the model call so it can be tested
++ * without DSH, storage, or a network route. It turns a model answer into one
++ * normalized title line and decides whether that line is allowed to replace the
++ * title the session already has.
++ */
++
++import {
++  containmentObject,
++  lookupObject,
++  normalizeWord,
++  objectWord,
++  stripObjectEcho,
++} from './title-format.js'
++
++export const TITLE_POLICY = Object.freeze({
++  maxChars: 50,
++  preferredMin: 25,
++  preferredMax: 40,
++  maxUtf8Bytes: 120,
++  maxAttempts: 2,
++})
++
++// Covers CJK ideographs (including Ext B+), kana, Hangul, bopomofo, CJK
++// punctuation/fullwidth forms and compatibility ideographs. The Host's own
++// containsCjk() misses Hangul, fullwidth Latin and some punctuation, so this
++// layer uses the wider range before the answer can reach session state.
++const CJK_RE =
++  /[\u1100-\u11ff\u2e80-\u2fff\u3000-\u303f\u3040-\u30ff\u3100-\u31ff\u3200-\u9fff\ua960-\ua97f\uac00-\ud7ff\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef\u{20000}-\u{3ffff}]/u
++
++const TASK_ID_RE = /[A-Z][A-Z0-9]{1,}(?:-[A-Z0-9]+)+/g
++const VERSION_RE = /(?<![A-Za-z0-9])v?\d+\.\d+(?:\.\d+)*(?:-[A-Za-z0-9]+)?/gi
++const WORD_RE = /[\p{L}\p{N}]+(?:[-./][\p{L}\p{N}]+)*/gu
++
++const STOP_WORDS = new Set([
++  'и', 'в', 'во', 'на', 'с', 'со', 'по', 'для', 'о', 'об', 'обо', 'от', 'до', 'за', 'из', 'к', 'ко',
++  'не', 'что', 'как', 'это', 'а', 'но', 'или', 'при', 'у', 'же', 'ли', 'то', 'the', 'a', 'an', 'of',
++  'for', 'to', 'in', 'on', 'with', 'and', 'or', 'at', 'by', 'is', 'are', 'be',
++])
++
++// Generic service/action words. They are removed only when comparing two
++// titles for subject overlap, never from the title itself, so a meaningful
++// summary like "проверка подписи таймера" is not mangled.
++const GENERIC_WORDS = new Set([
++  'тест', 'tests', 'test', 'testing', 'проверка', 'проверки', 'проверку', 'аудит', 'анализа',
++  'анализ', 'исследование', 'исследования', 'обзор', 'отчет', 'отчёт', 'диагностика', 'работа',
++  'работы', 'задача', 'задачи', 'задачу', 'исправление', 'исправления', 'улучшение', 'улучшения',
++  'обновление', 'обновления', 'рефакторинг', 'реализация', 'реализации', 'изменение', 'изменения',
++  'review', 'audit', 'analysis', 'investigation', 'report', 'work', 'task', 'fix', 'fixes',
++  'update', 'updates', 'change', 'changes', 'improve', 'improvement', 'refactor', 'implement',
++])
++
++const CATEGORY_WORDS = [
++  'проверка', 'проверить', 'аудит', 'анализ', 'исследование', 'обзор', 'отчёт', 'отчет',
++  'диагностика', 'работа', 'задача', 'исправление', 'улучшение', 'обновление', 'рефакторинг',
++  'реализация', 'изменение', 'review', 'audit', 'analysis', 'investigation', 'report', 'work',
++  'task', 'fix', 'update', 'change', 'improve', 'refactor', 'implement',
++]
++
++// Forms that may appear at the head of a subject and are rejected as a
++// service category instead of being kept as the title's meaning.
++const CATEGORY_PREFIXES = new Set([
++  ...CATEGORY_WORDS,
++  'проверки', 'проверку', 'аудита', 'анализа', 'исследования', 'обзора', 'отчёта', 'отчета',
++  'диагностики', 'работы', 'задачи', 'задачу', 'исправления', 'улучшения', 'обновления',
++  'рефакторинга', 'реализации', 'изменения', 'анализ', 'review', 'reviews', 'audit', 'audits',
++  'analysis', 'investigation', 'report', 'reports', 'work', 'task', 'tasks', 'fix', 'fixes',
++  'update', 'updates', 'change', 'changes', 'improve', 'improvement', 'refactor', 'refactoring',
++  'implement', 'implementation',
++])
++
++const NEW_TASK_RE = new RegExp(
++  String.raw`(?:^|[\s.,;:!?])(?:новая задача|следующая задача|начинаем новую задачу|переходим к|переходим на|переключимся на|new task|next task|switch to|switching to)(?=[\s.,:;!?]|$)`,
++  'iu',
++)
++
++function isPolicyCjk(text) {
++  return CJK_RE.test(String(text ?? ''))
++}
++
++function collapseSpace(text) {
++  return String(text ?? '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/gu, ' ').replace(/\s+/gu, ' ').trim()
++}
++
++function stripDecorations(line) {
++  let text = String(line ?? '').trim()
++  const fence = /^```[A-Za-z0-9_-]*\s*\n?([\s\S]*?)\n?\s*```$/u.exec(text)
++  if (fence !== null) text = fence[1].trim()
++  const labelled =
++    /^(?:title|session title|название(?:\s+сессии|\s+задачи)?|заголовок(?:\s+сессии)?|тема)\s*[:：\-\u2013\u2014]\s*(.+)$/iu.exec(text)
++  if (labelled !== null) text = labelled[1].trim()
++  for (let round = 0; round < 3; round += 1) {
++    const before = text
++    text = text.replace(/^[`"'«»“”‘’「」『』]+/u, '').replace(/[`"'«»“”‘’「」『』]+$/u, '')
++    text = text.replace(/^[<[(（]+/u, '').replace(/[>\])）]+$/u, '')
++    text = text.trim()
++    if (text === before) break
++  }
++  text = text.replace(/[\s.,;:!?。，；：！？~～．]+$/u, '').trim()
++  return collapseSpace(text)
++}
++
++function parseObjectHead(head, vocabulary) {
++  const value = stripDecorations(head)
++  if (value.length === 0) return undefined
++  return lookupObject(vocabulary, value) ?? containmentObject(vocabulary, value)
++}
++
++function typeKeyOf(value, typeVocabulary) {
++  if (typeVocabulary === undefined || typeVocabulary === null) return undefined
++  const normalized = normalizeWord(value)
++  if (normalized.length === 0) return undefined
++  return typeVocabulary.lookup?.get?.(normalized)
++}
++
++function stripLeadingCategory(summary) {
++  let text = summary.trim()
++  // Only a category that is explicitly separated from the subject is removed:
++  // "Проверка: ..." / "Обзор — ...". A subject starting with the same stem is
++  // left intact.
++  const category = CATEGORY_WORDS.map((word) => word.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')).join('|')
++  const match = new RegExp(String.raw`^(?:${category})\s*[:：\-\u2013\u2014|,]\s*(.+)$`, 'iu').exec(text)
++  if (match !== null) text = match[1].trim()
++  return text
++}
++
++function leadingCategoryOfTitle(text) {
++  const subject = text.includes(' — ') ? text.slice(text.indexOf(' — ') + 3) : text
++  const match = /^\s*(\p{L}[\p{L}\p{N}_]*)(.*)$/u.exec(subject)
++  if (match === null) return undefined
++  const word = match[1].toLowerCase().replace(/ё/gu, 'е')
++  if (!CATEGORY_PREFIXES.has(word) && !CATEGORY_PREFIXES.has(word.replace(/ё/gu, 'е'))) return undefined
++  // The word is a service category only when it is the whole subject (or is
++  // followed only by IDs, versions and other service words). Natural phrases
++  // such as "Проверка подписи" or "Анализ логов" are informative titles.
++  const rest = match[2].replace(TASK_ID_RE, ' ').replace(VERSION_RE, ' ')
++  const tokens = rest.match(/[\p{L}\p{N}]+/gu) ?? []
++  const meaningful = tokens.some((token) => {
++    const normalized = token.toLowerCase().replace(/ё/gu, 'е')
++    return !STOP_WORDS.has(normalized) && !CATEGORY_PREFIXES.has(normalized)
++  })
++  return meaningful ? undefined : match[1]
++}
++
++function cleanSummary(summary, { object, vocabulary, typeVocabulary, hadType }) {
++  let text = stripDecorations(summary)
++  if (text.length === 0) return ''
++  // A leading known type word is always a category, even without a delimiter:
++  // "Обзор кода" -> "кода" would be wrong, but models that follow the prompt
++  // emit "Проверка | ..." or "Тип: ..."; with a delimiter the category is
++  // unambiguous.
++  text = stripLeadingCategory(text)
++  if (hadType) {
++    const first = /^(\p{L}[\p{L}\p{N}_]*)\s*[:：\-\u2013\u2014|,]\s*(.+)$/u.exec(text)
++    if (first !== null && typeKeyOf(first[1], typeVocabulary) !== undefined) text = first[2].trim()
++  }
++  if (object !== undefined) text = stripObjectEcho(text, object, 'en', vocabulary)
++  text = text.replace(/^[\s:：\-–—|,]+|[\s:：\-–—|,]+$/gu, '')
++  text = stripDecorations(text)
++  return collapseSpace(text)
++}
++
++/**
++ * Parse one raw model answer into `{title, object, objectRaw, objectFrom,
++ * type, summary, raw}`. The returned title is a single line in the main form
++ * `Проект — Суть задачи` (or just the summary when no known project is named)
++ * and contains no service-category prefix.
++ */
++export function parsePolicyAnswer(raw, vocabulary, typeVocabulary) {
++  const lines = String(raw ?? '').split(/\r?\n/u).map((line) => stripDecorations(line)).filter((line) => line.length > 0)
++  if (lines.length === 0) {
++    return { title: '', object: undefined, objectRaw: undefined, objectFrom: undefined, type: undefined, summary: '', raw: String(raw ?? '') }
++  }
++  let line = lines[0]
++  // A model that puts "Title: ..." on its own line after one explanatory line:
++  // prefer the first line that looks like the answer, not the preamble.
++  if (lines.length > 1 && !line.includes('—') && !line.includes(' — ') && !line.includes('|') && lines.slice(1).some((item) => item.includes('—') || item.includes('|'))) {
++    line = lines.slice(1).find((item) => item.includes('—') || item.includes('|')) ?? line
++  }
++  line = collapseSpace(line)
++
++  let object
++  let objectRaw
++  let objectFrom
++  let type
++  let summary = ''
++  let hadType = false
++
++  const pipeParts = line.split('|').map((part) => stripDecorations(part)).filter((part) => part.length > 0)
++  if (line.includes('|') && pipeParts.length > 1) {
++    const first = pipeParts[0]
++    const firstObject = parseObjectHead(first, vocabulary)
++    if (firstObject !== undefined) {
++      object = firstObject
++      objectRaw = first
++      objectFrom = lookupObject(vocabulary, first) !== undefined ? 'exact' : 'containment'
++      pipeParts.shift()
++    } else if (typeKeyOf(first, typeVocabulary) !== undefined) {
++      type = typeKeyOf(first, typeVocabulary)
++      hadType = true
++      pipeParts.shift()
++    }
++    if (pipeParts.length > 0) {
++      const next = pipeParts[0]
++      const nextObject = parseObjectHead(next, vocabulary)
++      if (object === undefined && nextObject !== undefined) {
++        object = nextObject
++        objectRaw = next
++        objectFrom = lookupObject(vocabulary, next) !== undefined ? 'exact' : 'containment'
++        pipeParts.shift()
++      } else if (typeKeyOf(next, typeVocabulary) !== undefined) {
++        type = typeKeyOf(next, typeVocabulary)
++        hadType = true
++        pipeParts.shift()
++      }
++    }
++    summary = pipeParts.join(' — ')
++  } else {
++    const dash = /^(.*?)\s+[\u2014\u2013-]\s+(.*)$/u.exec(line)
++    if (dash !== null) {
++      const head = stripDecorations(dash[1])
++      const rest = stripDecorations(dash[2])
++      const headObject = parseObjectHead(head, vocabulary)
++      if (headObject !== undefined) {
++        object = headObject
++        objectRaw = head
++        objectFrom = lookupObject(vocabulary, head) !== undefined ? 'exact' : 'containment'
++        summary = rest
++      } else if (typeKeyOf(head, typeVocabulary) !== undefined) {
++        type = typeKeyOf(head, typeVocabulary)
++        hadType = true
++        summary = rest
++      } else {
++        summary = line
++      }
++    } else {
++      summary = line
++    }
++  }
++
++  summary = cleanSummary(summary, { object, vocabulary, typeVocabulary, hadType })
++  const project = object === undefined ? undefined : objectWord(object, 'en', vocabulary)
++  const title = project !== undefined && project.length > 0
++    ? (summary.length > 0 ? `${project} — ${summary}` : project)
++    : summary
++
++  return {
++    title: collapseSpace(title),
++    object,
++    objectRaw,
++    objectFrom,
++    type,
++    summary,
++    raw: String(raw ?? ''),
++  }
++}
++
++function entryList(vocabulary) {
++  if (vocabulary === undefined || vocabulary === null) return []
++  const keys = Array.isArray(vocabulary.activeKeys) ? vocabulary.activeKeys : [...(vocabulary.entries?.keys?.() ?? [])]
++  return keys.map((key) => {
++    const entry = vocabulary.entries?.get?.(key)
++    return `- ${entry?.en ?? entry?.zh ?? key}${entry?.scope ? ` — ${entry.scope}` : ''}`
++  })
++}
++
++/**
++ * Compose the system prompt. The user's stored custom instructions are kept,
++ * and the deterministic policy rules come after them so they take precedence;
++ * this deliberately avoids changing the user's saved prompt/settings.
++ */
++export function buildPolicySystemPrompt(customPrompt, vocabulary) {
++  const userPart = typeof customPrompt === 'string' && customPrompt.trim().length > 0
++    ? customPrompt.trim()
++    : 'Ты составляешь короткое название для сессии DeepSeek Harness по сообщениям пользователя.'
++  const projects = entryList(vocabulary)
++  return [
++    userPart,
++    '',
++    'ОБЯЗАТЕЛЬНЫЕ ПРАВИЛА (имеют приоритет над любыми предыдущими инструкциями):',
++    '1. Пиши название по-русски. Английские технические термины, имена продуктов, аббревиатуры и идентификаторы задач оставляй как есть; не переводи их насильно.',
++    '2. Формат: «Проект — Суть задачи» (проект из списка ниже, затем длинное тире и короткая суть). Если подходящего проекта нет, напиши только суть задачи без выдуманного проекта. Не повторяй название проекта в сути.',
++    '3. Никаких китайских иероглифов и никакого текста на других языках, кроме английских технических терминов.',
++    '4. Длина: стремись к 25–40 символам, абсолютный максимум — 50 символов. Короткое осмысленное название допустимо. Не добивай длину водой.',
++    '5. Не используй отдельную служебную категорию («Проверка», «Анализ», «Аудит», «Обзор», «Исправление», «Обновление», «Рефакторинг», «review», «task») вместо сути задачи; называй конкретный предмет. Если такое слово естественно входит в информативное название («Проверка подписи», «Исправление таймера»), оно допустимо.',
++    '6. Если в сообщениях есть идентификатор задачи (например ABC-123, ABC-124), сохрани его точно, полностью, с тем же регистром и дефисами. Не сокращай и не склеивай его.',
++    '7. Ответь ровно одной строкой: без кавычек, markdown, пояснений, списка и точки в конце. Не используй символ |.',
++    '8. Если у сессии уже есть осмысленное автоматическое название, не перефразируй его ради красоты. Меняй название только при переходе к новой задаче или существенном изменении цели. Не переименовывай сессию из-за приветствия, продолжения, уточнения или косметической правки.',
++    '',
++    projects.length > 0 ? 'Доступные проекты:' : 'Список проектов пуст: пиши только суть задачи.',
++    ...projects,
++  ].join('\n')
++}
++
++/** All task-like IDs, versions and file-like technical tokens in a text. */
++export function importantIds(text) {
++  const source = String(text ?? '')
++  const ids = new Set()
++  for (const match of source.matchAll(TASK_ID_RE)) ids.add(match[0])
++  for (const match of source.matchAll(VERSION_RE)) ids.add(match[0])
++  return ids
++}
++
++export function taskIds(text) {
++  const ids = new Set()
++  for (const match of String(text ?? '').matchAll(TASK_ID_RE)) ids.add(match[0])
++  return ids
++}
++
++function stripEndings(word) {
++  let stem = word.toLowerCase().replace(/ё/gu, 'е')
++  if (stem.length > 4) stem = stem.replace(/(ами|ями|ов|ев|ей|ой|ый|ий|ая|яя|ое|ее|ые|ие|ах|ях|ам|ям|ом|ем|у|ю|ы|и|а|я|о|е|ь)$/u, '')
++  return stem
++}
++
++function tokensOf(text) {
++  const tokens = new Set()
++  for (const match of String(text ?? '').toLowerCase().matchAll(WORD_RE)) {
++    const word = match[0]
++    if (STOP_WORDS.has(word) || GENERIC_WORDS.has(word)) continue
++    const stem = stripEndings(word)
++    if (stem.length > 0) tokens.add(stem)
++  }
++  return tokens
++}
++
++/** Jaccard overlap of subject tokens, ignoring generic service words. */
++export function subjectSimilarity(a, b) {
++  const left = tokensOf(a)
++  const right = tokensOf(b)
++  if (left.size === 0 && right.size === 0) return normalizeWord(a) === normalizeWord(b) ? 1 : 0
++  let common = 0
++  for (const token of left) if (right.has(token)) common += 1
++  return common / (left.size + right.size - common)
++}
++
++function normalizedForCompare(text) {
++  return String(text ?? '').toLowerCase().replace(/ё/gu, 'е').replace(/[\u2014\u2013-]+/gu, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+/gu, ' ').trim()
++}
++
++export function hasCyrillic(text) {
++  return /\p{Script=Cyrillic}/u.test(String(text ?? ''))
++}
++
++/** Current title is already a normal policy title and therefore protected. */
++export function isPolicyCompliantTitle(title) {
++  const text = String(title ?? '')
++  if (text.length === 0 || text.length > TITLE_POLICY.maxChars) return false
++  if (isPolicyCjk(text) || text.includes('|')) return false
++  if (!hasCyrillic(text)) return false
++  if (/[\u2014\u2013-]\s*$/u.test(text)) return false
++  if (leadingCategoryOfTitle(text) !== undefined) return false
++  return true
++}
++
++/**
++ * Decide before a model call whether a new title attempt is warranted.
++ * A compliant automatic title with no new task ID and no explicit transition
++ * signal is kept as is: continuation, clarification and cosmetic messages can
++ * skip the model entirely. Non-compliant legacy titles, fallback titles and
++ * sessions without a title still go through generation.
++ */
++export function shouldRequestTitle({ currentTitle, currentSourceKind, latestText = '' }) {
++  const current = typeof currentTitle === 'string' ? collapseSpace(currentTitle) : ''
++  if (currentSourceKind === 'user') return false
++  if (currentSourceKind !== 'provider' || current.length === 0) return true
++  if (!isPolicyCompliantTitle(current)) return true
++  const currentTaskIds = taskIds(current)
++  const latestTaskIds = taskIds(latestText)
++  if ([...latestTaskIds].some((id) => !currentTaskIds.has(id))) return true
++  return NEW_TASK_RE.test(String(latestText))
++}
++
++function findIdDistortion(title, knownIds) {
++  const value = String(title ?? '')
++  for (const id of knownIds) {
++    const idText = String(id)
++    if (value.includes(idText)) continue
++    if (idText.length >= 4 && value.toLowerCase().includes(idText.toLowerCase())) {
++      return { kind: 'case', id: idText, found: idText.toLowerCase() }
++    }
++    for (const match of value.matchAll(TASK_ID_RE)) {
++      const token = match[0]
++      if (token.length >= 4 && idText.startsWith(token) && idText !== token) {
++        return { kind: 'truncated', id: idText, found: token }
++      }
++      if (token.length >= 5 && idText.endsWith(token) && idText !== token && /\d/u.test(token)) {
++        return { kind: 'suffix', id: idText, found: token }
++      }
++    }
++  }
++  return undefined
++}
++
++/**
++ * Decide whether a parsed title may replace the current one.
++ * @returns `{ok, action, code, message, title}` where action is
++ *   - `accept`: store the title;
++ *   - `retry`: ask the model once more with `message` appended;
++ *   - `skip`: deliberately keep the current title without another model call.
++ */
++export function validatePolicyTitle(title, options = {}) {
++  const {
++    vocabulary,
++    typeVocabulary,
++    currentTitle,
++    currentSourceKind,
++    latestText = '',
++  } = options
++  const text = collapseSpace(title)
++  if (text.length === 0) {
++    return { ok: false, action: 'retry', code: 'EMPTY', message: 'Название пустое. Верни одну непустую строку по-русски.', title: text }
++  }
++  if (isPolicyCjk(text)) {
++    return { ok: false, action: 'retry', code: 'CJK', message: 'В названии есть китайские или другие CJK-символы. Убери их полностью и верни название по-русски.', title: text }
++  }
++  if (Array.from(text).length > TITLE_POLICY.maxChars) {
++    return {
++      ok: false,
++      action: 'retry',
++      code: 'TOO_LONG',
++      message: `Название длиннее ${TITLE_POLICY.maxChars} символов (${Array.from(text).length}). Сократи до 25–40 символов, сохранив смысл и идентификаторы.`,
++      title: text,
++    }
++  }
++  if (Buffer.byteLength(text, 'utf8') > TITLE_POLICY.maxUtf8Bytes) {
++    return { ok: false, action: 'retry', code: 'TOO_LONG_BYTES', message: 'Название слишком длинное в байтах UTF-8. Сократи его до 50 символов.', title: text }
++  }
++  if (text.includes('|')) {
++    return { ok: false, action: 'retry', code: 'PIPE', message: 'Не используй символ |. Верни строку «Проект — Суть задачи» без таблиц и разделителей.', title: text }
++  }
++  if (!hasCyrillic(text)) {
++    return { ok: false, action: 'retry', code: 'NOT_RUSSIAN', message: 'Название должно быть на русском языке (английские термины допустимы). Перепиши по-русски.', title: text }
++  }
++  const category = leadingCategoryOfTitle(text)
++  if (category !== undefined) {
++    return {
++      ok: false,
++      action: 'retry',
++      code: 'CATEGORY',
++      message: `Служебная категория «${category}» не заменяет суть названия. Назови конкретный предмет задачи, не оставляя только слово категории.`,
++      title: text,
++    }
++  }
++
++  const corpus = `${latestText}\n${currentTitle ?? ''}`
++  const knownIds = importantIds(corpus)
++  const distortion = findIdDistortion(text, knownIds)
++  if (distortion !== undefined) {
++    return {
++      ok: false,
++      action: 'retry',
++      code: 'ID_DISTORTED',
++      message: `Идентификатор ${distortion.id} искажён (${distortion.found}). Напиши его точно и полностью: ${distortion.id}.`,
++      title: text,
++    }
++  }
++
++  const latestTaskIds = taskIds(latestText)
++  const titleTaskIds = taskIds(text)
++  const titleIds = importantIds(text)
++  const current = typeof currentTitle === 'string' ? collapseSpace(currentTitle) : ''
++  const providerTitle = currentSourceKind === 'provider' && current.length > 0
++  const currentIds = importantIds(current)
++  const currentTaskIds = taskIds(current)
++  const newTaskId = [...titleTaskIds].some((id) => !currentTaskIds.has(id))
++  const explicitChange = NEW_TASK_RE.test(String(latestText))
++
++  if (latestTaskIds.size > 0 && ![...latestTaskIds].some((id) => titleTaskIds.has(id))) {
++    const lost = providerTitle
++      ? [...currentTaskIds].filter((id) => !titleIds.has(id))
++      : []
++    if (lost.length > 0 && !newTaskId && !explicitChange) {
++      return {
++        ok: false,
++        action: 'retry',
++        code: 'ID_LOST',
++        message: `В текущем названии есть идентификатор ${lost.join(', ')}. Сохрани его в новом названии; если задача новая, укажи её идентификатор.`,
++        title: text,
++      }
++    }
++    return {
++      ok: false,
++      action: 'retry',
++      code: 'ID_MISSING',
++      message: `В запросе есть идентификатор задачи (${[...latestTaskIds].join(', ')}). Включи основной из них в название точно и полностью.`,
++      title: text,
++    }
++  }
++
++  if (!providerTitle) {
++    return { ok: true, action: 'accept', code: 'ACCEPT', message: 'Название принято.', title: text }
++  }
++
++  if (normalizedForCompare(current) === normalizedForCompare(text)) {
++    return { ok: false, action: 'skip', code: 'UNCHANGED', message: 'Название не изменилось; сохраняю текущее.', title: text }
++  }
++
++  if (newTaskId) {
++    return { ok: true, action: 'accept', code: 'NEW_TASK_ID', message: 'Принято: в названии новый идентификатор задачи.', title: text }
++  }
++
++  // Protect task IDs the current title already carries unless this is an
++  // explicitly announced new task that legitimately drops the old ID.
++  if (currentTaskIds.size > 0) {
++    const lost = [...currentTaskIds].filter((id) => !titleIds.has(id))
++    if (lost.length > 0 && !explicitChange) {
++      return {
++        ok: false,
++        action: 'retry',
++        code: 'ID_LOST',
++        message: `В текущем названии есть идентификатор ${lost.join(', ')}. Сохрани его в новом названии; если задача новая, укажи её идентификатор.`,
++        title: text,
++      }
++    }
++  }
++
++  if (!isPolicyCompliantTitle(current)) {
++    return { ok: true, action: 'accept', code: 'REPAIR_LEGACY', message: 'Принято: текущее название не соответствует новым правилам.', title: text }
++  }
++
++  const currentParsed = parsePolicyAnswer(current, vocabulary, typeVocabulary)
++  const candidateParsed = parsePolicyAnswer(text, vocabulary, typeVocabulary)
++  const objectChanged = (currentParsed.object ?? undefined) !== (candidateParsed.object ?? undefined)
++  const similarity = subjectSimilarity(currentParsed.summary || current, candidateParsed.summary || text)
++
++  if (explicitChange && (objectChanged || similarity < 0.34)) {
++    return { ok: true, action: 'accept', code: 'NEW_TASK', message: 'Принято: явный переход к новой задаче.', title: text }
++  }
++
++  return {
++    ok: false,
++    action: 'skip',
++    code: 'SAME_TASK',
++    message: 'Задача та же; сохраняю текущее осмысленное название без лишнего переименования.',
++    title: text,
++  }
++}
++
++/** Feedback appended to the system prompt before the single retry. */
++export function retryPrompt(decision) {
++  return [
++    '',
++    'ИСПРАВЬ ОТВЕТ. Предыдущий ответ отклонён детерминированной проверкой:',
++    `${decision?.code ?? 'INVALID'}: ${decision?.message ?? 'ответ не соответствует правилам'}`,
++    'Верни только одну исправленную строку названия, без пояснений.',
++  ].join('\n')
++}
++
++/**
++ * Call the model at most `maxAttempts` times. `callModel(system, attempt)` is
++ * supplied by the host half; `evaluate(raw, attempt)` returns the validator
++ * decision (possibly extended with parsed data). Only an explicit `retry`
++ * action repeats the call; skip and reject never spend a second request.
++ */
++export async function requestPolicyTitle({ system, framedInput, callModel, evaluate, maxAttempts = TITLE_POLICY.maxAttempts }) {
++  let attempt = 0
++  let currentSystem = system
++  let last
++  while (attempt < maxAttempts) {
++    attempt += 1
++    const raw = await callModel(currentSystem, framedInput, attempt)
++    const decision = await evaluate(raw, attempt)
++    last = { raw, decision, attempts: attempt, system: currentSystem }
++    if (decision?.ok === true || decision?.action !== 'retry' || attempt >= maxAttempts) return last
++    currentSystem = `${system}${retryPrompt(decision)}`
++  }
++  return last
++}

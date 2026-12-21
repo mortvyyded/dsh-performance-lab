@@ -1,4 +1,31 @@
-# Patches for `dsh-computer-use-win`
+# Patches
+
+This directory contains version-pinned diffs for third-party DSH-ecosystem packages.
+Each patch set names the exact upstream release it was cut against; none is maintained
+against `main`. The upstream packages keep their own licences and are not
+redistributed here: only diffs, hashes, our tests and our notes are published. See
+`THIRD_PARTY_NOTICES.md` and each patch's README before applying anything.
+
+## `dsh-auto-title` 1.7.0 — DSH-TITLE-01
+
+[`dsh-auto-title/1.7.0/`](dsh-auto-title/1.7.0/) adds a deterministic policy layer
+around automatic session-title generation: Russian rules, CJK rejection, a 50-character
+/ 120-byte limit, task-ID preservation, one bounded retry and a pre-request skip. The
+diff is cut against `dsh-auto-title` 1.7.0 (MIT) and adds one new file
+(`lib/title-policy.js`). It ships 19 deterministic Node tests.
+
+Details and hashes: [`dsh-auto-title/1.7.0/README.md`](dsh-auto-title/1.7.0/README.md).
+
+## `deepclear-ui` 1.9.4 — DSH-UI-01
+
+[`deepclear-ui/1.9.4/`](deepclear-ui/1.9.4/) changes the running-status label drawn by
+the DeepClear canvas from `Deep thinking for Ns. . .` to `Running for Ns. . .`. It is a
+one-line diff against `deepclear-ui` 1.9.4 (MIT); the timer and host status line are
+untouched, and the CRLF patch is protected by `.gitattributes`.
+
+Details and hashes: [`deepclear-ui/1.9.4/README.md`](deepclear-ui/1.9.4/README.md).
+
+## Patches for `dsh-computer-use-win`
 
 Four changes to the Windows Computer Use plugin ([`Yu-tao-Li/dsh-computer-use-win`](https://github.com/Yu-tao-Li/dsh-computer-use-win), MIT),
 all written and tested against **version 0.6.7**; patch 04 is also rebased onto **0.6.11**. They are published as **diffs**, not as copies of the
