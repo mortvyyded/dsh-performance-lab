@@ -1,3 +1,33 @@
+> [!IMPORTANT]
+> ### 📦 Project archived — Maintenance suspended
+>
+> Active development and maintenance of this project have been suspended
+> indefinitely.
+>
+> This repository remains publicly available as an archive of performance
+> research, measurement tools, optimization experiments, and experimental
+> patches for the DeepSeek Harness ecosystem.
+>
+> **Known compatibility limitations**
+>
+> - `dsh-meter v0.1.2` has known compatibility issues with
+>   `DSH 0.4.0-rc.1` affecting certain timing measurements, context
+>   accounting, and dynamic tool tracking.
+> - All third-party patches are version-specific. Compatibility with
+>   newer releases is neither tested nor guaranteed.
+> - Some issues investigated in this repository have since been resolved
+>   by their respective upstream maintainers.
+>
+> No further updates, compatibility fixes, or patch maintenance are
+> currently planned.
+>
+> The source code, research findings, documentation, and experimental
+> patches remain available for reference, independent development,
+> and reuse under their respective licenses.
+>
+> **Thank you to everyone who contributed, provided feedback, or found
+> this project useful.**
+
 # dsh-meter
 
 [![CI](https://github.com/mortvyyded/dsh-performance-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/mortvyyded/dsh-performance-lab/actions/workflows/ci.yml)
